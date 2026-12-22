@@ -11,13 +11,15 @@ import { BRAND, CONTACT } from '@/components/site-data';
  * Alles läuft nur im Browser; es wird nichts gesendet oder gespeichert.
  */
 
-type Item = { id: string; cat: string; name: string; detail: string; price: number; img: string; tags?: Tag[] };
+type Station = 'kueche' | 'bar';
+type Item = { id: string; cat: string; name: string; detail: string; price: number; img?: string; tags?: Tag[]; station?: Station };
 
 const DEMO_CATS = [
   { id: 'nudelsuppen', label: 'Nudelsuppen' },
   { id: 'main', label: 'Hauptgerichte' },
   { id: 'poke', label: 'Poké Bowls' },
   { id: 'vorspeisen', label: 'Vorspeisen' },
+  { id: 'getraenke', label: 'Getränke' },
 ];
 
 const DEMO_MENU: Item[] = [
@@ -27,10 +29,13 @@ const DEMO_MENU: Item[] = [
   { id: 'poke', cat: 'poke', name: 'Poké Bowl Lachs', detail: 'Lachs, Reis, frisches Gemüse', price: 15.2, img: '/foto/gericht-echt/poke-lachs.webp' },
   { id: 'xlb', cat: 'vorspeisen', name: 'Xiao Long Bao', detail: '4 Stk., gedämpfte Teigtaschen mit Schweinefleisch', price: 6.9, img: '/foto/gericht-echt/xiao-long-bao.webp' },
   { id: 'edamame', cat: 'vorspeisen', name: 'Edamame', detail: 'Gedämpfte japanische Sojabohnen', price: 6.0, img: '/foto/gericht-echt/edamame.webp', tags: ['vegan'] },
+  { id: 'limo', cat: 'getraenke', name: 'Hausgemachte Limonade', detail: 'Jasmin-Zitronengras, 0,3 l', price: 3.5, station: 'bar' },
+  { id: 'matcha', cat: 'getraenke', name: 'Matcha Latte', detail: 'kalt oder warm', price: 5.5, station: 'bar' },
+  { id: 'asahi', cat: 'getraenke', name: 'Asahi', detail: '0,33 l', price: 4.5, station: 'bar' },
 ];
 
 type OrderStatus = 'sent' | 'accepted' | 'ready' | 'done' | 'rejected';
-type Line = { id: string; name: string; qty: number; price: number };
+type Line = { id: string; name: string; qty: number; price: number; station: Station };
 type Channel = 'E-Mail' | 'SMS';
 type Order = {
   no: number;
@@ -49,14 +54,18 @@ type Order = {
   status: OrderStatus;
   pickupAt?: number;
   reason?: string;
+  /** Epson am Tablet */
   printed: boolean;
+  /** Metapace in Küche und Bar (Ausbaustufe); true heißt erledigt oder nicht nötig */
+  printedK: boolean;
+  printedB: boolean;
 };
 
 /** Andere Gäste, die beim „Mittags-Rush“ bestellen. */
 const OTHER_GUESTS: { name: string; contact: string; note: string; items: [string, number][] }[] = [
-  { name: 'Markus Huber', contact: '+43 664 234 56 78', note: '', items: [['lamien', 2]] },
-  { name: 'Büro 14. Stock · Kerstin', contact: 'kerstin@example.com', note: 'Bitte Besteck für 5', items: [['bulgogi', 3], ['curry', 2], ['xlb', 2]] },
-  { name: 'Sophie Wagner', contact: 'sophie.w@example.com', note: 'Sauce extra', items: [['poke', 1], ['edamame', 1]] },
+  { name: 'Markus Huber', contact: '+43 664 234 56 78', note: '', items: [['lamien', 2], ['asahi', 1]] },
+  { name: 'Büro 14. Stock · Kerstin', contact: 'kerstin@example.com', note: 'Bitte Besteck für 5', items: [['bulgogi', 3], ['curry', 2], ['xlb', 2], ['limo', 3]] },
+  { name: 'Sophie Wagner', contact: 'sophie.w@example.com', note: 'Sauce extra', items: [['poke', 1], ['edamame', 1], ['matcha', 1]] },
   { name: 'Daniel Novak', contact: '+43 676 555 12 34', note: '', items: [['curry', 1], ['xlb', 1]] },
   { name: 'Elif Yılmaz', contact: 'elif@example.com', note: 'Nicht zu scharf', items: [['lamien', 1], ['poke', 1]] },
 ];
@@ -64,9 +73,15 @@ const OTHER_GUESTS: { name: string; contact: string; note: string; items: [strin
 function linesOf(items: [string, number][]): Line[] {
   return items.map(([id, qty]) => {
     const m = DEMO_MENU.find((d) => d.id === id)!;
-    return { id, name: m.name, qty, price: m.price };
+    return { id, name: m.name, qty, price: m.price, station: m.station ?? 'kueche' };
   });
 }
+/** Welche Netzwerk-Drucker eine Bestellung braucht; false heißt: muss noch drucken. */
+const needs = (lines: Line[]) => ({
+  printedK: !lines.some((l) => l.station === 'kueche'),
+  printedB: !lines.some((l) => l.station === 'bar'),
+});
+const STATION_LABEL: Record<Station, string> = { kueche: 'Küche', bar: 'Bar' };
 const sumOf = (lines: Line[]) => lines.reduce((s, l) => s + l.price * l.qty, 0);
 const countOf = (lines: Line[]) => lines.reduce((s, l) => s + l.qty, 0);
 
@@ -114,6 +129,7 @@ const FEATURES: { title: string; items: [string, boolean][] }[] = [
     ['Automatische Absage nach 5 Minuten ohne Antwort', true],
     ['Gericht ausverkauft per Fingertipp', false],
     ['Bon nachdrucken', true],
+    ['Optional: Bons direkt auf die Drucker in Küche und Bar', true],
     ['Tagesübersicht: Anzahl und Umsatz', true],
   ] },
   { title: 'Im Hintergrund', items: [
@@ -167,6 +183,10 @@ export function OrderDemo() {
   const [paused, setPaused] = useState(false);
   // Störung zum Vorführen: Drucker antwortet nicht.
   const [printerDown, setPrinterDown] = useState(false);
+  // Ausbaustufe: Online-Bestellungen drucken direkt auf den Metapace-Druckern in Küche und Bar.
+  const [directPrint, setDirectPrint] = useState(false);
+  const [lastK, setLastK] = useState<{ no: number; seq: number } | null>(null);
+  const [lastB, setLastB] = useState<{ no: number; seq: number } | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [lastPrinted, setLastPrinted] = useState<{ no: number; seq: number } | null>(null);
   // Erst nach dem Laden setzen: sonst weicht die vorgerenderte Uhrzeit von der echten ab.
@@ -202,7 +222,7 @@ export function OrderDemo() {
       return {
         no, mine: false, name: g.name, contact: g.contact, notify: g.contact, channel: email ? 'E-Mail' : 'SMS',
         lines, note: g.note, total: sumOf(lines), sentAt: t - agoMin * 60_000, status,
-        pickupAt: t + (prepMin - agoMin) * 60_000, printed: true,
+        pickupAt: t + (prepMin - agoMin) * 60_000, printed: true, printedK: true, printedB: true,
       };
     };
     setOrders([seed(1038, OTHER_GUESTS[3], 'ready', 24, 20), seed(1039, OTHER_GUESTS[4], 'accepted', 7, 20)]);
@@ -213,7 +233,7 @@ export function OrderDemo() {
 
   // ── Gast-Seite ──────────────────────────────────────────
   const cartLines = useMemo(
-    () => DEMO_MENU.filter((m) => cart[m.id]).map((m) => ({ id: m.id, name: m.name, price: m.price, qty: cart[m.id] })),
+    () => DEMO_MENU.filter((m) => cart[m.id]).map((m) => ({ id: m.id, name: m.name, price: m.price, qty: cart[m.id], station: m.station ?? ('kueche' as Station) })),
     [cart],
   );
   const cartTotal = sumOf(cartLines);
@@ -279,7 +299,7 @@ export function OrderDemo() {
     const contact = [phoneOk ? phone : '', emailOk ? email : ''].filter(Boolean).join(' · ');
     receive({
       no, mine: true, name: guest.name.trim(), contact, notify: emailOk ? email : phone, channel,
-      lines: cartLines, note: guest.note.trim(), total: cartTotal, sentAt: Date.now(), status: 'sent', printed: false,
+      lines: cartLines, note: guest.note.trim(), total: cartTotal, sentAt: Date.now(), status: 'sent', printed: false, ...needs(cartLines),
     });
     setMyNo(no);
   }
@@ -291,7 +311,7 @@ export function OrderDemo() {
     receive({
       no, mine: false, name: g.name, contact: g.contact, notify: g.contact,
       channel: g.contact.includes('@') ? 'E-Mail' : 'SMS', lines, note: g.note, total: sumOf(lines),
-      sentAt: Date.now(), status: 'sent', printed: false,
+      sentAt: Date.now(), status: 'sent', printed: false, ...needs(lines),
     });
     return no;
   }
@@ -367,6 +387,36 @@ export function OrderDemo() {
     return () => clearTimeout(t);
   }, [orders, printerDown]);
 
+  // Küche und Bar hängen am Netzwerk, nicht am Tablet: Sie drucken auch, wenn der Epson ausfällt.
+  useEffect(() => {
+    if (!directPrint) return;
+    const next = orders
+      .filter((o) => o.pickupAt && o.status !== 'sent' && o.status !== 'rejected' && (!o.printedK || !o.printedB))
+      .sort((a, b) => a.no - b.no)[0];
+    if (!next) return;
+    const t = setTimeout(() => {
+      update(next.no, { printedK: true, printedB: true });
+      if (!next.printedK) setLastK({ no: next.no, seq: ++printSeq.current });
+      if (!next.printedB) setLastB({ no: next.no, seq: ++printSeq.current });
+    }, 900);
+    return () => clearTimeout(t);
+  }, [orders, directPrint]);
+
+  /** Ausbaustufe ein/aus. Beim Einschalten druckt sie nur, was ab jetzt angenommen wird. */
+  function toggleDirect() {
+    const on = !directPrint;
+    if (on) setOrders((list) => list.map((o) => (o.status === 'sent' ? o : { ...o, printedK: true, printedB: true })));
+    setDirectPrint(on);
+  }
+
+  function printState(o: Order) {
+    if (!directPrint) return o.printed ? 'Bon gedruckt' : printerDown ? 'Bon wartet auf Drucker' : 'Bon wird gedruckt …';
+    const parts = [o.printed ? 'Epson ✓' : printerDown ? 'Epson wartet' : 'Epson …'];
+    if (o.lines.some((l) => l.station === 'kueche')) parts.push(o.printedK ? 'Küche ✓' : 'Küche …');
+    if (o.lines.some((l) => l.station === 'bar')) parts.push(o.printedB ? 'Bar ✓' : 'Bar …');
+    return parts.join(' · ');
+  }
+
   const printing = !printerDown && orders.some((o) => !o.printed && o.pickupAt && o.status !== 'sent' && o.status !== 'rejected');
   const waitingBons = orders.filter((o) => !o.printed && o.pickupAt && o.status !== 'sent' && o.status !== 'rejected').length;
   const receipt = lastPrinted ? orders.find((o) => o.no === lastPrinted.no) ?? null : null;
@@ -396,7 +446,7 @@ export function OrderDemo() {
     receive({
       no, mine: true, name: g.name, contact: [g.phone, g.email].filter(Boolean).join(' · '), notify: g.email || g.phone,
       channel: g.email ? 'E-Mail' : 'SMS', lines, note: guest.note.trim(), total: sumOf(lines),
-      sentAt: Date.now(), status: 'sent', printed: false,
+      sentAt: Date.now(), status: 'sent', printed: false, ...needs(lines),
     });
     setMyNo(no);
   }
@@ -447,6 +497,17 @@ export function OrderDemo() {
       run: () => setPrinterDown(false),
     },
     {
+      focus: 'printer', title: 'Ausbaustufe: direkt in Küche und Bar',
+      text: 'Optional: Online-Bestellungen kommen direkt auf euren Metapace-Druckern heraus. Das Essen in der Küche, die Getränke an der Bar. Niemand muss Bons tragen.',
+      run: () => {
+        if (!directPrint) toggleDirect();
+        setTimeout(() => {
+          const no = otherOrder(OTHER_GUESTS[2]);
+          setTimeout(() => acceptWith(no, 30), 1500);
+        }, 600);
+      },
+    },
+    {
       focus: 'tablet', title: 'Problem melden',
       text: 'Wenn doch etwas komisch ist: ein Knopf am Tablet. Lisa tippt an, was los ist. Foto, Uhrzeit und Gerätestatus schicken wir automatisch mit.',
       run: () => { openReport(); setReportKind('Drucker druckt nicht'); },
@@ -470,6 +531,7 @@ export function OrderDemo() {
     setRush(false);
     setPaused(false);
     setPrinterDown(false);
+    setDirectPrint(false);
     setReportOpen(false);
     setSelected(null);
     setTour(0);
@@ -540,7 +602,12 @@ export function OrderDemo() {
         <section className="bd-wrap" aria-labelledby="ablauf">
           <h2 id="ablauf" className="bd-h2">Der Ablauf</h2>
           <ol className="bd-pipe">
-            {STEPS.map((s, i) => (
+            {STEPS.map((step, i) => ({
+              ...step,
+              ...(directPrint && step.key === 'print'
+                ? { who: 'Küche & Bar', title: 'Bons kommen in Küche und Bar', text: 'Abholbon am Epson, das Essen direkt in der Küche, Getränke an der Bar. Niemand muss Bons tragen.' }
+                : {}),
+            })).map((s, i) => (
               <li key={s.key} className={'bd-step' + (i < activeStep ? ' is-done' : '') + (i === activeStep ? ' is-now' : '')}>
                 <span className="bd-step-no">{i + 1}</span>
                 <span className="bd-step-who">{s.who}</span>
@@ -563,6 +630,9 @@ export function OrderDemo() {
               <button type="button" className="bd-btn bd-btn--red" onClick={() => lunchRush()} disabled={paused}>Mittags-Rush: 3 Bestellungen</button>
               <button type="button" className={'bd-btn bd-btn--ghost' + (printerDown ? ' is-alert' : '')} onClick={() => setPrinterDown((d) => !d)} aria-pressed={printerDown}>
                 {printerDown ? 'Drucker wieder einschalten' : 'Störung zeigen: Drucker aus'}
+              </button>
+              <button type="button" className={'bd-btn bd-btn--ghost' + (directPrint ? ' is-on' : '')} onClick={toggleDirect} aria-pressed={directPrint}>
+                {directPrint ? 'Ausbaustufe an: Küche & Bar' : 'Ausbaustufe: Küche & Bar direkt'}
               </button>
             </div>
           </div>
@@ -608,7 +678,13 @@ export function OrderDemo() {
                           <ul className="bd-site-dishes">
                             {DEMO_MENU.filter((m) => m.cat === c.id).map((m) => (
                               <li key={m.id} className={'bd-site-dish' + (cart[m.id] ? ' is-in' : '')}>
-                                <img src={imageLoader({ src: m.img, width: 480 })} alt="" loading="lazy" />
+                                {m.img ? (
+                                  <img src={imageLoader({ src: m.img, width: 480 })} alt="" loading="lazy" />
+                                ) : (
+                                  <span className="bd-site-noimg" aria-hidden>
+                                    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 4h12l-1.6 16.2a1 1 0 0 1-1 .8H8.6a1 1 0 0 1-1-.8L6 4Z" /><path d="M6.6 10h10.8" /></svg>
+                                  </span>
+                                )}
                                 <div className="bd-site-copy">
                                   <h5>{m.name}</h5>
                                   <p>{m.detail}</p>
@@ -770,6 +846,8 @@ export function OrderDemo() {
                     <div className="bd-health" aria-label="Gerätestatus">
                       <span className="is-ok">Verbindung</span>
                       <span className={printerDown ? 'is-bad' : 'is-ok'}>Epson (Bluetooth)</span>
+                      {directPrint && <span className="is-ok">Küche</span>}
+                      {directPrint && <span className="is-ok">Bar</span>}
                       <span className={printerDown ? 'is-muted' : 'is-ok'}>Papier</span>
                     </div>
                   </div>
@@ -779,6 +857,7 @@ export function OrderDemo() {
                       {waitingBons > 0
                         ? ` ${waitingBons} ${waitingBons === 1 ? 'Bon wartet und wird' : 'Bons warten und werden'} automatisch gedruckt, sobald er wieder da ist.`
                         : ' Offene Bons werden automatisch gedruckt, sobald er wieder da ist.'}
+                      {directPrint && ' Küche und Bar bekommen ihre Bons trotzdem übers Netzwerk.'}
                       {' '}Hango wurde automatisch informiert.
                     </p>
                   )}
@@ -868,7 +947,7 @@ export function OrderDemo() {
                           {current.status === 'accepted' && current.pickupAt && (
                             <div className="bd-actions">
                               <p className="bd-actions-label">
-                                Abholung um {clock(current.pickupAt)} · {current.printed ? 'Bon gedruckt' : printerDown ? 'Bon wartet auf Drucker' : 'Bon wird gedruckt …'}
+                                Abholung um {clock(current.pickupAt)} · {printState(current)}
                               </p>
                               <div className="bd-action-row">
                                 <button type="button" className="bd-btn bd-btn--green" onClick={() => update(current.no, { status: 'ready' })}>Fertig, Gast benachrichtigen</button>
@@ -973,6 +1052,38 @@ export function OrderDemo() {
                   ? `Drucker aus: Nichts geht verloren.${waitingBons ? ` ${waitingBons} ${waitingBons === 1 ? 'Bon wartet' : 'Bons warten'}.` : ''} Schalte ihn oben wieder ein, dann druckt er alles nach.`
                   : `Heute ${printedCount} Bons gedruckt. Der Bon kommt erst, wenn Lisa annimmt, der Reihe nach.`}
               </p>
+
+              {directPrint && (
+                <div className="bd-net">
+                  <p className="bd-device-label">Ausbaustufe · Metapace (Netzwerk)</p>
+                  <div className="bd-net-grid">
+                    {([['kueche', lastK], ['bar', lastB]] as const).map(([station, last]) => {
+                      const o = last ? orders.find((x) => x.no === last.no) : null;
+                      const items = o ? o.lines.filter((l) => l.station === station) : [];
+                      const busy = orders.some((x) => x.pickupAt && x.status !== 'sent' && x.status !== 'rejected' && (station === 'kueche' ? !x.printedK : !x.printedB));
+                      return (
+                        <div key={station} className="bd-net-printer">
+                          <div className="bd-net-body"><span>{STATION_LABEL[station]}</span><i className={'bd-led' + (busy ? ' is-busy' : '')} /></div>
+                          <div className="bd-net-slot">
+                            {o && last && o.pickupAt && (
+                              <div className="bd-receipt bd-receipt--mini" key={last.seq}>
+                                <p className="bd-r-big">{STATION_LABEL[station].toUpperCase()} #{o.no}</p>
+                                <p className="bd-r-center">Abholung {clock(o.pickupAt)}</p>
+                                <hr />
+                                {items.map((l) => <p key={l.id}><b>{l.qty}×</b> {l.name}</p>)}
+                                {station === 'kueche' && o.note && <p className="bd-r-note">!! {o.note}</p>}
+                                <hr />
+                                <p className="bd-r-center bd-r-small">{o.name}</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="bd-small bd-printer-hint">Essen kommt in der Küche heraus, Getränke an der Bar. Beide hängen am Netzwerk und drucken auch, wenn der Epson ausfällt.</p>
+                </div>
+              )}
             </div>
           </div>
         </section>
