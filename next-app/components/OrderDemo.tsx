@@ -74,7 +74,7 @@ const STEPS: { key: string; title: string; text: string; who: string }[] = [
   { key: 'order', who: 'Gast', title: 'Bestellt auf godctower.com', text: 'Karte, Warenkorb, Name und E-Mail oder Telefon. Kein Umweg über eine fremde Plattform.' },
   { key: 'tablet', who: 'Lisa', title: 'Bestellung piept am Tablet', text: 'Eigene, direkte Verbindung. Lauter Ton, bis jemand reagiert.' },
   { key: 'decide', who: 'Lisa', title: 'Annehmen, ablehnen, Zeit wählen', text: 'Bei Rush einfach 30 oder 45 Minuten antippen oder Bestellungen kurz pausieren.' },
-  { key: 'print', who: 'Küche', title: 'Bon kommt aus dem Drucker', text: 'Sofort nach dem Annehmen. Der Bon geht direkt an die Küche.' },
+  { key: 'print', who: 'Küche', title: 'Bon kommt aus dem Epson', text: 'Sofort nach dem Annehmen, am Drucker neben dem Tablet. Der Bon geht wie heute in die Küche.' },
   { key: 'guest', who: 'Gast', title: 'Gast bekommt Bescheid', text: 'Per E-Mail oder SMS: Bestätigung mit Abholzeit, später „Abholbereit“. Bei Absage mit Grund.' },
   { key: 'pay', who: 'Lisa', title: 'Abholen und zahlen an der Kasse', text: 'Bar oder Karte wie bisher. Der Betrag wird in die Registrierkasse getippt.' },
 ];
@@ -423,7 +423,7 @@ export function OrderDemo() {
     },
     {
       focus: 'printer', title: 'Von oben nach unten abarbeiten',
-      text: 'Lisa nimmt eine Bestellung nach der anderen an. Der Drucker gibt die Bons der Reihe nach aus, die Küche hat alles auf Papier.',
+      text: 'Lisa nimmt eine Bestellung nach der anderen an. Der Epson gibt die Bons der Reihe nach aus, die Küche hat alles auf Papier.',
       run: () => {
         orders.filter((o) => o.status === 'sent').sort((a, b) => a.sentAt - b.sentAt)
           .forEach((o, i) => setTimeout(() => acceptWith(o.no, 30), i * 900));
@@ -432,7 +432,7 @@ export function OrderDemo() {
     },
     {
       focus: 'printer', title: 'Der Drucker fällt aus',
-      text: 'Papier leer oder Kabel raus. Die nächste Bestellung kommt trotzdem an und ist sicher gespeichert. Das Tablet sagt Bescheid, und Hango wird automatisch informiert.',
+      text: 'Papier leer oder Bluetooth getrennt. Die nächste Bestellung kommt trotzdem an und ist sicher gespeichert. Das Tablet sagt Bescheid, und Hango wird automatisch informiert.',
       run: () => {
         setPrinterDown(true);
         setTimeout(() => {
@@ -505,7 +505,7 @@ export function OrderDemo() {
           <h1 className="bd-title">Online bestellen.<br />Direkt bei euch.</h1>
           <p className="bd-lead">
             GloriaFood wird am 30. April 2027 eingestellt, ein Umstieg kommt also so oder so. Hier siehst du,
-            wie es mit uns laufen würde: auf eurer eigenen Website, mit Tablet und Bondrucker im Lokal und mit
+            wie es mit uns laufen würde: auf eurer eigenen Website, mit eurem Tablet und eurem Epson-Drucker im Lokal und mit
             uns als direktem Ansprechpartner. Probier es unten aus.
           </p>
           <button type="button" className="bd-btn bd-btn--red bd-hero-cta" onClick={startTour}>Vorführung starten · 2 Minuten</button>
@@ -769,13 +769,13 @@ export function OrderDemo() {
                     </div>
                     <div className="bd-health" aria-label="Gerätestatus">
                       <span className="is-ok">Verbindung</span>
-                      <span className={printerDown ? 'is-bad' : 'is-ok'}>Drucker</span>
+                      <span className={printerDown ? 'is-bad' : 'is-ok'}>Epson (Bluetooth)</span>
                       <span className={printerDown ? 'is-muted' : 'is-ok'}>Papier</span>
                     </div>
                   </div>
                   {printerDown && (
                     <p className="bd-alert">
-                      <b>Drucker antwortet nicht.</b> Bestellungen kommen trotzdem an und sind sicher gespeichert.
+                      <b>Epson-Drucker antwortet nicht.</b> Bestellungen kommen trotzdem an und sind sicher gespeichert.
                       {waitingBons > 0
                         ? ` ${waitingBons} ${waitingBons === 1 ? 'Bon wartet und wird' : 'Bons warten und werden'} automatisch gedruckt, sobald er wieder da ist.`
                         : ' Offene Bons werden automatisch gedruckt, sobald er wieder da ist.'}
@@ -944,7 +944,7 @@ export function OrderDemo() {
 
             {/* Bondrucker */}
             <div className={'bd-device bd-device--printer' + deviceClass('printer')}>
-              <p className="bd-device-label">3 · Bondrucker → Küche</p>
+              <p className="bd-device-label">3 · Epson am Tablet (Bluetooth)</p>
               <div className="bd-printer">
                 <div className="bd-printer-body"><span className={'bd-led' + (printerDown ? ' is-down' : printing ? ' is-busy' : '')} /></div>
                 <div className="bd-paper-slot">
@@ -1019,7 +1019,7 @@ export function OrderDemo() {
           <h2 id="umstieg-t" className="bd-h2">Der Umstieg, ohne Risiko</h2>
           <ol className="bd-plan">
             <li><b>Karte übernehmen</b><span>Wir tragen Gerichte, Varianten, Preise, Allergene und Fotos ein. Du kontrollierst nur.</span></li>
-            <li><b>Geräte einrichten</b><span>Tablet und Bondrucker richten wir bei dir im Lokal ein und gehen alles einmal gemeinsam durch.</span></li>
+            <li><b>Geräte einrichten</b><span>Euer Tablet und euer Epson-Drucker bleiben. Wir verbinden sie per Bluetooth mit dem neuen System und gehen alles einmal gemeinsam mit dir durch.</span></li>
             <li><b>Testwoche</b><span>Beide Systeme laufen parallel. GloriaFood bleibt die Absicherung, bis alles sitzt.</span></li>
             <li><b>Umstellen</b><span>Der Button „Online bestellen“ zeigt auf das neue System. Fertig, kein Neuanfang für deine Gäste.</span></li>
           </ol>
