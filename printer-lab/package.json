@@ -1,0 +1,23 @@
+{
+  "name": "printer-lab",
+  "private": true,
+  "type": "module",
+  "description": "Bon-Labor: echte ESC/POS-Bons an emulierte Drucker (Epson, Küche, Bar) schicken",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "drucker": "node start-drucker.ts",
+    "bon": "node bon.ts",
+    "direkt": "node bon.ts --direkt",
+    "rush": "node bon.ts --rush --direkt",
+    "testbon": "node bon.ts --test --direkt",
+    "test": "node test.ts"
+  },
+  "devDependencies": {
+    "escpos-emulator": "0.3.0"
+  },
+  "overrides": {
+    "ws": "8.23.1"
+  }
+}
