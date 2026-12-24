@@ -1,42 +1,55 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import imageLoader from '@/image-loader';
-import { fmt, TAG_LABEL, type Tag } from '@/components/menu-data';
+import { DishSheet } from '@/components/DishSheet';
+import { ALLERGENS, fmt, TAG_LABEL } from '@/components/menu-data';
+import { dayText, nextDays, slotsFor } from '@/components/opening';
+import {
+  allergensOf, allergensVary, itemById, keyOf, lineFor, lineOf, ORDER_CATS, ORDER_ITEMS, withDefaults,
+  type OrderLine, type Picks, type Station,
+} from '@/components/order-menu';
 import { BRAND, CONTACT } from '@/components/site-data';
 
 /**
  * Verkaufs-Demo für die Kundin: zeigt, wie eine Bestellung über die eigene Website läuft,
- * vom Handy des Gasts über das Tablet im Lokal bis zum Bon in der Küche.
+ * vom Handy des Gasts über das Tablet im Lokal bis zum Bon in der Küche. Dazu die
+ * Tischreservierung, die heute auch über GloriaFood läuft. Die Karte ist die echte
+ * Abendkarte (menu-data.ts), bestellbar gemacht in order-menu.ts.
  * Alles läuft nur im Browser; es wird nichts gesendet oder gespeichert.
  */
 
-type Station = 'kueche' | 'bar';
-type Item = { id: string; cat: string; name: string; detail: string; price: number; img?: string; tags?: Tag[]; station?: Station };
-
-const DEMO_CATS = [
-  { id: 'nudelsuppen', label: 'Nudelsuppen' },
-  { id: 'main', label: 'Hauptgerichte' },
-  { id: 'poke', label: 'Poké Bowls' },
-  { id: 'vorspeisen', label: 'Vorspeisen' },
-  { id: 'getraenke', label: 'Getränke' },
-];
-
-const DEMO_MENU: Item[] = [
-  { id: 'lamien', cat: 'nudelsuppen', name: 'La Mien mit Rind', detail: 'Handgezogene Nudeln in feiner Hühnerbrühe, Pakchoi, Koriander', price: 14.5, img: '/foto/gericht-echt/lamien-rind.webp' },
-  { id: 'bulgogi', cat: 'main', name: 'Bulgogi mit Rind', detail: 'Koreanisch mariniert, mit Spiegelei und Reis', price: 16.9, img: '/foto/gericht-echt/bulgogi-rind.webp' },
-  { id: 'curry', cat: 'main', name: 'Kokos-Curry mit Huhn', detail: 'Mit Reis', price: 16.2, img: '/foto/gericht-echt/kokos-curry.webp', tags: ['scharf'] },
-  { id: 'poke', cat: 'poke', name: 'Poké Bowl Lachs', detail: 'Lachs, Reis, frisches Gemüse', price: 15.2, img: '/foto/gericht-echt/poke-lachs.webp' },
-  { id: 'xlb', cat: 'vorspeisen', name: 'Xiao Long Bao', detail: '4 Stk., gedämpfte Teigtaschen mit Schweinefleisch', price: 6.9, img: '/foto/gericht-echt/xiao-long-bao.webp' },
-  { id: 'edamame', cat: 'vorspeisen', name: 'Edamame', detail: 'Gedämpfte japanische Sojabohnen', price: 6.0, img: '/foto/gericht-echt/edamame.webp', tags: ['vegan'] },
-  { id: 'limo', cat: 'getraenke', name: 'Hausgemachte Limonade', detail: 'Jasmin-Zitronengras, 0,3 l', price: 3.5, station: 'bar' },
-  { id: 'matcha', cat: 'getraenke', name: 'Matcha Latte', detail: 'kalt oder warm', price: 5.5, station: 'bar' },
-  { id: 'asahi', cat: 'getraenke', name: 'Asahi', detail: '0,33 l', price: 4.5, station: 'bar' },
-];
-
 type OrderStatus = 'sent' | 'accepted' | 'ready' | 'done' | 'rejected';
-type Line = { id: string; name: string; qty: number; price: number; station: Station };
+type Line = OrderLine;
 type Channel = 'E-Mail' | 'SMS';
+type CartEntry = { key: string; itemId: string; qty: number; picks: Picks };
+
+function entryOf(itemId: string, qty: number, picks: Picks = {}): CartEntry {
+  const item = itemById(itemId);
+  const p = withDefaults(item, picks);
+  return { key: keyOf(item, p), itemId, qty, picks: p };
+}
+
+type ResStatus = 'sent' | 'confirmed' | 'declined';
+type Reservation = {
+  id: number;
+  mine: boolean;
+  name: string;
+  contact: string;
+  notify: string;
+  channel: Channel;
+  /** „So 27.12.“ */
+  day: string;
+  time: string;
+  persons: number;
+  note: string;
+  sentAt: number;
+  status: ResStatus;
+  reason?: string;
+};
+const RES_BADGE: Record<ResStatus, string> = { sent: 'TISCH-ANFRAGE', confirmed: 'TISCH BESTÄTIGT', declined: 'ABGESAGT' };
+const RES_DECLINE = ['Leider ausgebucht', 'Geschlossene Gesellschaft', 'Bitte ruf uns an'];
+const MAX_PERSONS = 8;
 type Order = {
   no: number;
   /** true: die Bestellung vom Demo-Handy links */
@@ -61,21 +74,23 @@ type Order = {
   printedB: boolean;
 };
 
-/** Andere Gäste, die beim „Mittags-Rush“ bestellen. */
-const OTHER_GUESTS: { name: string; contact: string; note: string; items: [string, number][] }[] = [
-  { name: 'Markus Huber', contact: '+43 664 234 56 78', note: '', items: [['lamien', 2], ['asahi', 1]] },
-  { name: 'Büro 14. Stock · Kerstin', contact: 'kerstin@example.com', note: 'Bitte Besteck für 5', items: [['bulgogi', 3], ['curry', 2], ['xlb', 2], ['limo', 3]] },
-  { name: 'Sophie Wagner', contact: 'sophie.w@example.com', note: 'Sauce extra', items: [['poke', 1], ['edamame', 1], ['matcha', 1]] },
-  { name: 'Daniel Novak', contact: '+43 676 555 12 34', note: '', items: [['curry', 1], ['xlb', 1]] },
-  { name: 'Elif Yılmaz', contact: 'elif@example.com', note: 'Nicht zu scharf', items: [['lamien', 1], ['poke', 1]] },
+/** Andere Gäste, die beim „Mittags-Rush“ bestellen. [Gericht, Menge, Wahl] */
+type GuestItem = [id: string, qty: number, picks?: Picks];
+const OTHER_GUESTS: { name: string; contact: string; note: string; items: GuestItem[] }[] = [
+  { name: 'Markus Huber', contact: '+43 664 234 56 78', note: '', items: [['lamien', 2, { v: ['mit Rind'] }], ['asahi', 1]] },
+  { name: 'Büro 14. Stock · Kerstin', contact: 'kerstin@example.com', note: 'Bitte Besteck für 5', items: [['bulgogi', 3, { v: ['mit Rind'] }], ['kokos-curry', 2, { v: ['Huhn'] }], ['xiao-long-bao', 2], ['limo', 3]] },
+  { name: 'Sophie Wagner', contact: 'sophie.w@example.com', note: 'Ohne Gurke', items: [['poke-lachs', 1, { sauce: ['Mango'], extra: ['extra Sauce'] }], ['edamame', 1], ['matcha', 1]] },
+  { name: 'Daniel Novak', contact: '+43 676 555 12 34', note: '', items: [['kokos-curry', 1, { v: ['Huhn'] }], ['xiao-long-bao', 1]] },
+  { name: 'Elif Yılmaz', contact: 'elif@example.com', note: 'Nicht zu scharf', items: [['lamien', 1, { v: ['mit Gemüse'] }], ['poke-tofu', 1]] },
 ];
 
-function linesOf(items: [string, number][]): Line[] {
-  return items.map(([id, qty]) => {
-    const m = DEMO_MENU.find((d) => d.id === id)!;
-    return { id, name: m.name, qty, price: m.price, station: m.station ?? 'kueche' };
-  });
-}
+/** Andere Gäste, die einen Tisch anfragen, jeweils für den nächsten offenen Tag. */
+const OTHER_RES: { name: string; contact: string; persons: number; time: string; note: string }[] = [
+  { name: 'Familie Gruber', contact: '+43 660 123 45 67', persons: 4, time: '12:30', note: 'Mit Kinderwagen' },
+  { name: 'Team Leitner', contact: 'thomas.leitner@example.com', persons: 6, time: '19:00', note: 'Geburtstag, gerne ein ruhiger Tisch' },
+];
+
+const linesOf = (items: GuestItem[]): Line[] => items.map(([id, qty, picks]) => lineFor(id, qty, picks));
 /** Welche Netzwerk-Drucker eine Bestellung braucht; false heißt: muss noch drucken. */
 const needs = (lines: Line[]) => ({
   printedK: !lines.some((l) => l.station === 'kueche'),
@@ -115,11 +130,14 @@ const FEATURES: { title: string; items: [string, boolean][] }[] = [
   { title: 'Für deine Gäste', items: [
     ['Bestellen in eurem Design auf godctower.com', true],
     ['Lunchkarte und Abendkarte je nach Uhrzeit', false],
-    ['Vorbestellen für später am Tag', false],
-    ['Varianten wählen, z. B. die Einlage', false],
+    ['Vorbestellen, auch Tage im Voraus, z. B. Sushi-Platten', false],
+    ['Online bezahlen: Apple Pay, Google Pay, Karte', false],
+    ['Bestellseite auch auf Englisch', false],
+    ['Einlage, Sauce und Extras wählen', true],
     ['Anmerkungen zur Bestellung', true],
-    ['Allergene bei jedem Gericht', false],
+    ['Allergene bei jedem Gericht, vor dem Bestellen', true],
     ['Bestätigung und „Abholbereit“ per E-Mail oder SMS', true],
+    ['Tischreservierung: Anfrage am Tablet, Bestätigung per E-Mail', true],
   ] },
   { title: 'Für dich im Lokal', items: [
     ['Lauter Ton, bis jemand reagiert', true],
@@ -144,6 +162,16 @@ const FEATURES: { title: string; items: [string, boolean][] }[] = [
 
 function clock(t: number) {
   return new Date(t).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Nächster offener Tag, an dem `time` noch reservierbar ist; sonst der erste freie Termin. */
+function nextSlot(now: number, time: string): { day: string; time: string } {
+  const n = new Date(now);
+  const days = nextDays(n, 14);
+  const exact = days.find((d) => slotsFor(d.date, n).includes(time));
+  if (exact) return { day: dayText(exact.date), time };
+  const any = days.find((d) => slotsFor(d.date, n).length);
+  return any ? { day: dayText(any.date), time: slotsFor(any.date, n)[0] } : { day: dayText(n), time };
 }
 function countdown(ms: number) {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -174,7 +202,20 @@ function beep() {
 }
 
 export function OrderDemo() {
-  const [cart, setCart] = useState<Record<string, number>>({ lamien: 1, xlb: 1 });
+  const [cart, setCart] = useState<CartEntry[]>(() => [entryOf('lamien', 1, { v: ['mit Rind'] }), entryOf('xiao-long-bao', 1)]);
+  // Gericht mit Auswahl (Einlage, Sauce, Extras): öffnet die Auswahl über dem Handy-Bildschirm
+  const [sheetItem, setSheetItem] = useState<string | null>(null);
+  // Handy: Bestellen oder Tisch reservieren
+  const [view, setView] = useState<'order' | 'reserve'>('order');
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [myResId, setMyResId] = useState<number | null>(null);
+  const [selectedRes, setSelectedRes] = useState<number | null>(null);
+  const [resDay, setResDay] = useState<string | null>(null);
+  const [resTime, setResTime] = useState<string | null>(null);
+  const [resPersons, setResPersons] = useState(2);
+  const [resNote, setResNote] = useState('');
+  const [resTried, setResTried] = useState(false);
+  const resNoRef = useRef(12);
   const [orders, setOrders] = useState<Order[]>([]);
   const [myNo, setMyNo] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -208,7 +249,7 @@ export function OrderDemo() {
   // Geführte Vorführung: null = aus, sonst Index in TOUR
   const [tour, setTour] = useState<number | null>(null);
   const [tourRan, setTourRan] = useState(false);
-  const [activeCat, setActiveCat] = useState(DEMO_CATS[0].id);
+  const [activeCat, setActiveCat] = useState(ORDER_CATS[0].id);
   const [atCheckout, setAtCheckout] = useState(false);
 
   // Uhr und zwei Bestellungen, die schon vor der Demo da waren: so wirkt das Tablet wie mitten im Betrieb.
@@ -226,16 +267,17 @@ export function OrderDemo() {
       };
     };
     setOrders([seed(1038, OTHER_GUESTS[3], 'ready', 24, 20), seed(1039, OTHER_GUESTS[4], 'accepted', 7, 20)]);
+    setReservations([{
+      id: 11, mine: false, name: 'Büro Kaiser & Partner', contact: 'office@example.com', notify: 'office@example.com', channel: 'E-Mail',
+      ...nextSlot(t, '12:00'), persons: 5, note: '', sentAt: t - 90 * 60_000, status: 'confirmed',
+    }]);
     return () => clearInterval(id);
   }, []);
 
   const defaultPrep = rush ? 30 : 20;
 
   // ── Gast-Seite ──────────────────────────────────────────
-  const cartLines = useMemo(
-    () => DEMO_MENU.filter((m) => cart[m.id]).map((m) => ({ id: m.id, name: m.name, price: m.price, qty: cart[m.id], station: m.station ?? ('kueche' as Station) })),
-    [cart],
-  );
+  const cartLines = useMemo(() => cart.map((e) => lineOf(itemById(e.itemId), e.picks, e.qty)), [cart]);
   const cartTotal = sumOf(cartLines);
   const cartCount = countOf(cartLines);
 
@@ -271,21 +313,28 @@ export function OrderDemo() {
     const screen = screenRef.current;
     if (!screen) return;
     const y = screen.scrollTop + 120;
-    let current = DEMO_CATS[0].id;
+    let current = ORDER_CATS[0].id;
     screen.querySelectorAll<HTMLElement>('[data-cat]').forEach((el) => { if (el.offsetTop <= y) current = el.dataset.cat!; });
     setActiveCat(current);
     const co = checkoutRef.current;
     setAtCheckout(!!co && screen.scrollTop + screen.clientHeight > co.offsetTop + 120);
   }
 
-  function add(id: string, delta: number) {
+  /** Menge einer Zusammenstellung ändern; bei 0 fliegt sie aus dem Warenkorb. */
+  function addEntry(itemId: string, picks: Picks, delta: number) {
     if (phoneStatus !== 'browsing') return;
+    const e = entryOf(itemId, 1, picks);
     setCart((c) => {
-      const next = { ...c, [id]: Math.max(0, (c[id] ?? 0) + delta) };
-      if (!next[id]) delete next[id];
-      return next;
+      if (!c.some((x) => x.key === e.key)) return delta > 0 ? [...c, { ...e, qty: delta }] : c;
+      return c.map((x) => (x.key === e.key ? { ...x, qty: x.qty + delta } : x)).filter((x) => x.qty > 0);
     });
   }
+  function stepLine(key: string, delta: number) {
+    if (phoneStatus !== 'browsing') return;
+    setCart((c) => c.map((x) => (x.key === key ? { ...x, qty: x.qty + delta } : x)).filter((x) => x.qty > 0));
+  }
+  const qtyOf = (itemId: string) => cart.filter((e) => e.itemId === itemId).reduce((s, e) => s + e.qty, 0);
+  const closeSheet = useCallback(() => setSheetItem(null), []);
 
   function receive(o: Order) {
     setOrders((list) => [...list, o]);
@@ -329,6 +378,57 @@ export function OrderDemo() {
     setTried(false);
   }
 
+  // ── Tischreservierung ───────────────────────────────────
+  const myRes = reservations.find((r) => r.id === myResId) ?? null;
+  const nowDate = now ? new Date(now) : null;
+  const days = nowDate ? nextDays(nowDate, 6) : [];
+  const pickable = days.filter((d) => !d.closed && nowDate && slotsFor(d.date, nowDate).length);
+  const resDayObj = pickable.find((d) => d.key === resDay) ?? pickable[0] ?? null;
+  const slots = resDayObj && nowDate ? slotsFor(resDayObj.date, nowDate) : [];
+  const timeOk = !!resTime && slots.includes(resTime);
+
+  function requestTable() {
+    setResTried(true);
+    if (!formOk || !resDayObj || !timeOk || !resTime) return;
+    const id = resNoRef.current++;
+    const contact = [phoneOk ? phone : '', emailOk ? email : ''].filter(Boolean).join(' · ');
+    setReservations((list) => [...list, {
+      id, mine: true, name: guest.name.trim(), contact, notify: emailOk ? email : phone, channel,
+      day: dayText(resDayObj.date), time: resTime, persons: resPersons, note: resNote.trim(), sentAt: Date.now(), status: 'sent',
+    }]);
+    beep();
+    setMyResId(id);
+  }
+
+  /** Ein anderer Gast fragt einen Tisch an; gibt die Nummer zurück. */
+  function otherRes(i: number) {
+    const g = OTHER_RES[i % OTHER_RES.length];
+    const id = resNoRef.current++;
+    const t = Date.now();
+    setReservations((list) => [...list, {
+      id, mine: false, name: g.name, contact: g.contact, notify: g.contact, channel: g.contact.includes('@') ? 'E-Mail' : 'SMS',
+      ...nextSlot(t, g.time), persons: g.persons, note: g.note, sentAt: t, status: 'sent',
+    }]);
+    beep();
+    return id;
+  }
+
+  const updateRes = (id: number, patch: Partial<Reservation>) =>
+    setReservations((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  function confirmRes(r: Reservation) {
+    updateRes(r.id, { status: 'confirmed' });
+    setSelectedRes(null);
+  }
+  function declineRes(r: Reservation, reason: string) {
+    updateRes(r.id, { status: 'declined', reason });
+    setSelectedRes(null);
+  }
+  function newReservation() {
+    setMyResId(null);
+    setResTried(false);
+    setResTime(null);
+  }
+
   // ── Tablet ──────────────────────────────────────────────
   const update = (no: number, patch: Partial<Order>) =>
     setOrders((list) => list.map((o) => (o.no === no ? { ...o, ...patch } : o)));
@@ -343,15 +443,27 @@ export function OrderDemo() {
     ].filter((g) => g.list.length);
   }, [orders]);
 
-  const newCount = orders.filter((o) => o.status === 'sent').length;
-  // Ohne Auswahl zeigt das Tablet die älteste neue Bestellung, sonst die zuletzt eingegangene aktive.
-  const current =
-    orders.find((o) => o.no === selected) ??
-    groups.find((g) => g.key === 'sent')?.list[0] ??
-    [...orders].filter((o) => o.status === 'accepted' || o.status === 'ready').sort((a, b) => b.sentAt - a.sentAt)[0] ??
-    null;
+  const resNew = reservations.filter((r) => r.status === 'sent').sort((a, b) => a.sentAt - b.sentAt);
+  const resBooked = reservations.filter((r) => r.status !== 'sent').sort((a, b) => b.id - a.id);
+  const newCount = orders.filter((o) => o.status === 'sent').length + resNew.length;
+  // Ohne Auswahl zeigt das Tablet die älteste neue Bestellung, dann die älteste Tisch-Anfrage,
+  // sonst die zuletzt eingegangene aktive Bestellung.
+  const pickedRes = reservations.find((r) => r.id === selectedRes) ?? null;
+  const pickedOrder = pickedRes ? null : orders.find((o) => o.no === selected) ?? null;
+  const firstNew = groups.find((g) => g.key === 'sent')?.list[0] ?? null;
+  const fallbackRes = !pickedRes && !pickedOrder && !firstNew ? resNew[0] ?? null : null;
+  const currentRes = pickedRes ?? fallbackRes;
+  const current = currentRes
+    ? null
+    : pickedOrder ?? firstNew ??
+      [...orders].filter((o) => o.status === 'accepted' || o.status === 'ready').sort((a, b) => b.sentAt - a.sentAt)[0] ?? null;
+  const [resDeclining, setResDeclining] = useState(false);
 
   useEffect(() => { setPrepPick(defaultPrep); setRejecting(false); }, [current?.no, defaultPrep]);
+  useEffect(() => { setResDeclining(false); }, [currentRes?.id]);
+  // Bestellung abgeschickt oder Ansicht gewechselt: Auswahl-Ebene schließen, Bildschirm nach oben.
+  useEffect(() => { setSheetItem(null); }, [phoneStatus, view]);
+  useEffect(() => { screenRef.current?.scrollTo({ top: 0 }); }, [view, myRes?.status]);
 
   function acceptWith(no: number, prep: number) {
     update(no, { status: 'accepted', pickupAt: Date.now() + prep * 60_000, printed: false });
@@ -438,7 +550,8 @@ export function OrderDemo() {
   /** Gast-Bestellung vom Handy, auch wenn das Formular gerade unvollständig ist. */
   function tourGuestOrder() {
     setPaused(false);
-    const lines = cartCount ? cartLines : linesOf([['lamien', 1], ['xlb', 1]]);
+    setView('order');
+    const lines = cartCount ? cartLines : linesOf([['lamien', 1, { v: ['mit Rind'] }], ['xiao-long-bao', 1]]);
     const g = formOk
       ? { name: guest.name.trim(), email: emailOk ? email : '', phone: phoneOk ? phone : '' }
       : { name: 'Anna Berger', email: 'anna.berger@example.com', phone: '' };
@@ -508,6 +621,15 @@ export function OrderDemo() {
       },
     },
     {
+      focus: 'tablet', title: 'Tischreservierung',
+      text: 'Auch Tisch-Anfragen laufen nicht mehr über GloriaFood. Sie piepen am gleichen Tablet, Lisa bestätigt mit einem Tipp, der Gast bekommt eine E-Mail. Samstage und Feiertage sind automatisch gesperrt.',
+      run: () => {
+        const id = otherRes(1);
+        setSelectedRes(id);
+        setTimeout(() => updateRes(id, { status: 'confirmed' }), 1800);
+      },
+    },
+    {
       focus: 'tablet', title: 'Problem melden',
       text: 'Wenn doch etwas komisch ist: ein Knopf am Tablet. Lisa tippt an, was los ist. Foto, Uhrzeit und Gerätestatus schicken wir automatisch mit.',
       run: () => { openReport(); setReportKind('Drucker druckt nicht'); },
@@ -517,7 +639,11 @@ export function OrderDemo() {
       text: 'Annas Essen ist fertig: Sie bekommt „Abholbereit“, holt ab und zahlt an der Kasse wie bisher. Unten am Tablet steht der Tagesumsatz.',
       run: () => {
         setReportOpen(false);
-        const o = orders.find((x) => x.mine && (x.status === 'accepted' || x.status === 'ready'));
+        setView('order');
+        setSelectedRes(null);
+        // Die Bestellung, die das Handy gerade zeigt; sonst irgendeine eigene, noch offene.
+        const open = (x: Order) => x.mine && (x.status === 'accepted' || x.status === 'ready');
+        const o = orders.find((x) => x.no === myNo && open(x)) ?? orders.find(open);
         if (!o) return;
         update(o.no, { status: 'ready' });
         setSelected(o.no);
@@ -528,6 +654,9 @@ export function OrderDemo() {
 
   function startTour() {
     newGuestOrder();
+    newReservation();
+    setView('order');
+    setSelectedRes(null);
     setRush(false);
     setPaused(false);
     setPrinterDown(false);
@@ -551,6 +680,80 @@ export function OrderDemo() {
   const focus = tour === null ? null : TOUR[tour].focus;
   const deviceClass = (d: 'phone' | 'tablet' | 'printer') =>
     focus === null ? '' : focus === d ? ' is-focus' : ' is-dim';
+
+  /** Name und E-Mail oder Telefon: gleich beim Bestellen und beim Reservieren. */
+  const guestFields = (shown: boolean, why: string) => (
+    <>
+      <label className="bd-site-field">
+        <span>Name *</span>
+        <input value={guest.name} autoComplete="name" aria-invalid={shown && !nameOk}
+          onChange={(e) => setGuest({ ...guest, name: e.target.value })} />
+      </label>
+      {shown && !nameOk && <p className="bd-site-err">Bitte gib deinen Namen an.</p>}
+
+      <fieldset className={'bd-site-contact' + (shown && !contactOk ? ' is-bad' : '')}>
+        <legend>E-Mail oder Telefon * <em>eines reicht</em></legend>
+        <label className="bd-site-field">
+          <span>E-Mail</span>
+          <input type="email" inputMode="email" autoComplete="email" value={guest.email} aria-invalid={emailBad}
+            placeholder="name@beispiel.at" onChange={(e) => setGuest({ ...guest, email: e.target.value })} />
+        </label>
+        {emailBad && <p className="bd-site-err">Diese E-Mail-Adresse stimmt noch nicht.</p>}
+        <label className="bd-site-field">
+          <span>Telefon</span>
+          <input type="tel" inputMode="tel" autoComplete="tel" value={guest.phone} aria-invalid={phoneBad}
+            placeholder="+43 …" onChange={(e) => setGuest({ ...guest, phone: e.target.value })} />
+        </label>
+        {phoneBad && <p className="bd-site-err">Diese Nummer ist zu kurz.</p>}
+        {shown && !emailOk && !phoneOk && !emailBad && !phoneBad && <p className="bd-site-err">Bitte E-Mail oder Telefonnummer angeben, {why}</p>}
+        {contactOk && <p className="bd-site-hint">Bestätigung kommt per {channel}.</p>}
+      </fieldset>
+    </>
+  );
+
+  const orderGroup = (g: (typeof groups)[number]) => (
+    <div key={g.key} className="bd-queue-group">
+      <p className="bd-queue-label">{g.label} <span>{g.list.length}</span></p>
+      {g.list.map((o) => (
+        <button key={o.no} type="button"
+          className={'bd-q bd-q--' + o.status + (current?.no === o.no ? ' is-current' : '')}
+          onClick={() => { setSelected(o.no); setSelectedRes(null); }} aria-current={current?.no === o.no}>
+          <span className="bd-q-top">
+            <b>#{o.no}</b>
+            {o.mine && <span className="bd-q-mine">Handy</span>}
+            <span className="bd-q-when">
+              {o.status === 'sent' && now ? countdown(AUTO_REJECT_MS - (now - o.sentAt))
+                : (o.status === 'accepted' || o.status === 'ready') && o.pickupAt ? clock(o.pickupAt)
+                : o.status === 'rejected' ? 'abgelehnt' : 'bezahlt'}
+            </span>
+          </span>
+          <span className="bd-q-name">{o.name}</span>
+          <span className="bd-q-meta">{countOf(o.lines)} Gerichte · € {fmt(o.total)}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  const resGroup = (key: string, label: string, list: Reservation[]) =>
+    list.length > 0 && (
+      <div key={key} className="bd-queue-group">
+        <p className="bd-queue-label">{label} <span>{list.length}</span></p>
+        {list.map((r) => (
+          <button key={r.id} type="button"
+            className={'bd-q bd-q--res bd-q--res-' + r.status + (currentRes?.id === r.id ? ' is-current' : '')}
+            onClick={() => setSelectedRes(r.id)} aria-current={currentRes?.id === r.id}>
+            <span className="bd-q-top">
+              <b>R{r.id}</b>
+              <span className="bd-q-tag">Tisch</span>
+              {r.mine && <span className="bd-q-mine">Handy</span>}
+              <span className="bd-q-when">{r.time}</span>
+            </span>
+            <span className="bd-q-name">{r.name}</span>
+            <span className="bd-q-meta">{r.day} · {r.persons} Pers.{r.status === 'declined' ? ' · abgesagt' : ''}</span>
+          </button>
+        ))}
+      </div>
+    );
 
   return (
     <div className={'bd' + (tour !== null ? ' has-tour' : '')}>
@@ -623,7 +826,7 @@ export function OrderDemo() {
           <div className="bd-live-head">
             <div>
               <h2 id="live" className="bd-h2">Live ausprobieren</h2>
-              <p className="bd-sub">Links bestellst du als Gast. Mit „Mittags-Rush“ kommen drei weitere Bestellungen dazu.</p>
+              <p className="bd-sub">Links bestellst du als Gast aus eurer echten Abendkarte oder fragst einen Tisch an. Mit „Mittags-Rush“ kommen drei weitere Bestellungen dazu.</p>
             </div>
             <div className="bd-live-tools">
               <button type="button" className="bd-btn bd-btn--cream" onClick={startTour}>Vorführung starten</button>
@@ -653,18 +856,23 @@ export function OrderDemo() {
                     </span>
                   </div>
 
-                  {phoneStatus === 'browsing' && (
+                  <div className="bd-site-switch" role="tablist" aria-label="Bestellen oder reservieren">
+                    <button type="button" role="tab" aria-selected={view === 'order'} className={view === 'order' ? 'is-on' : ''} onClick={() => setView('order')}>Bestellen</button>
+                    <button type="button" role="tab" aria-selected={view === 'reserve'} className={view === 'reserve' ? 'is-on' : ''} onClick={() => setView('reserve')}>Tisch reservieren</button>
+                  </div>
+
+                  {view === 'order' && phoneStatus === 'browsing' && (
                     <>
                       <div className="bd-site-hero">
                         <p className="bd-site-kicker">Online bestellen · Abholung</p>
                         <h3 className="bd-site-title">Was darf’s<br />heute sein?</h3>
-                        <p className="bd-site-lead">Frisch gekocht im DC Tower. Abholung im Erdgeschoss, fertig in ca. {defaultPrep} Min.</p>
+                        <p className="bd-site-lead">Frisch gekocht im DC Tower. Abholung im Erdgeschoss, fertig in ca. {defaultPrep} Min. Allergene stehen bei jedem Gericht.</p>
                       </div>
                       {paused && <p className="bd-site-banner is-warn">Online-Bestellung ist gerade pausiert. Bitte in ein paar Minuten nochmal versuchen.</p>}
                       {!paused && rush && <p className="bd-site-banner">Gerade viel los bei uns: Abholung in ca. {defaultPrep} Min.</p>}
 
                       <nav className="bd-site-cats" aria-label="Kategorien">
-                        {DEMO_CATS.map((c) => (
+                        {ORDER_CATS.map((c) => (
                           <button key={c.id} type="button" className={activeCat === c.id ? 'is-on' : ''}
                             onClick={() => scrollScreenTo(screenRef.current?.querySelector<HTMLElement>(`[data-cat="${c.id}"]`) ?? null)}>
                             {c.label}
@@ -672,52 +880,88 @@ export function OrderDemo() {
                         ))}
                       </nav>
 
-                      {DEMO_CATS.map((c) => (
+                      {ORDER_CATS.map((c) => (
                         <section key={c.id} className="bd-site-section" data-cat={c.id}>
                           <h4 className="bd-site-group">{c.label}</h4>
+                          {c.intro && <p className="bd-site-intro">{c.intro}</p>}
                           <ul className="bd-site-dishes">
-                            {DEMO_MENU.filter((m) => m.cat === c.id).map((m) => (
-                              <li key={m.id} className={'bd-site-dish' + (cart[m.id] ? ' is-in' : '')}>
-                                {m.img ? (
-                                  <img src={imageLoader({ src: m.img, width: 480 })} alt="" loading="lazy" />
-                                ) : (
-                                  <span className="bd-site-noimg" aria-hidden>
-                                    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 4h12l-1.6 16.2a1 1 0 0 1-1 .8H8.6a1 1 0 0 1-1-.8L6 4Z" /><path d="M6.6 10h10.8" /></svg>
-                                  </span>
-                                )}
-                                <div className="bd-site-copy">
-                                  <h5>{m.name}</h5>
-                                  <p>{m.detail}</p>
-                                  {m.tags && (
-                                    <span className="bd-site-tags">
-                                      {m.tags.map((t) => <span key={t} className={'bd-site-tag bd-site-tag--' + t}>{TAG_LABEL[t]}</span>)}
+                            {ORDER_ITEMS.filter((m) => m.cat === c.id).map((m) => {
+                              const n = qtyOf(m.id);
+                              const simple = m.groups.length === 0;
+                              const letters = allergensOf(m);
+                              const vary = allergensVary(m);
+                              return (
+                                <li key={m.id} className={'bd-site-dish' + (n ? ' is-in' : '')}>
+                                  {m.img ? (
+                                    <img src={imageLoader({ src: m.img, width: 480 })} alt="" loading="lazy" />
+                                  ) : (
+                                    <span className="bd-site-noimg" aria-hidden>
+                                      {m.station === 'bar' ? (
+                                        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M6 4h12l-1.6 16.2a1 1 0 0 1-1 .8H8.6a1 1 0 0 1-1-.8L6 4Z" /><path d="M6.6 10h10.8" /></svg>
+                                      ) : (
+                                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M3 12h18a9 8 0 0 1-18 0Z" /><path d="M9 20h6" /><path d="M8.5 8.5c0-1.2 1-1.2 1-2.5M12 8.5c0-1.2 1-1.2 1-2.5M15.5 8.5c0-1.2 1-1.2 1-2.5" /></svg>
+                                      )}
                                     </span>
                                   )}
-                                  <div className="bd-site-buy">
-                                    <span className="bd-site-price">€ {fmt(m.price)}</span>
-                                    {cart[m.id] ? (
-                                      <span className="bd-site-stepper">
-                                        <button type="button" onClick={() => add(m.id, -1)} aria-label={`${m.name}: eins weniger`}>−</button>
-                                        <span>{cart[m.id]}</span>
-                                        <button type="button" onClick={() => add(m.id, 1)} aria-label={`${m.name}: eins mehr`}>+</button>
+                                  <div className="bd-site-copy">
+                                    <h5>{m.label}</h5>
+                                    {m.detail && <p>{m.detail}</p>}
+                                    {m.tags && (
+                                      <span className="bd-site-tags">
+                                        {m.tags.map((t) => <span key={t} className={'bd-site-tag bd-site-tag--' + t}>{TAG_LABEL[t]}</span>)}
                                       </span>
-                                    ) : (
-                                      <button type="button" className="bd-site-add" onClick={() => add(m.id, 1)} aria-label={`${m.name} in den Warenkorb`}>+</button>
                                     )}
+                                    {(letters.length > 0 || vary) && (
+                                      <p className="bd-site-allergens" title={letters.map((l) => `${l}: ${ALLERGENS[l]}`).join(', ')}>
+                                        Allergene {letters.join(' ')}{vary ? `${letters.length ? ' +' : ''} je nach Einlage` : ''}
+                                      </p>
+                                    )}
+                                    <div className="bd-site-buy">
+                                      <span className="bd-site-price">{m.fromPrice ? 'ab ' : ''}€ {fmt(m.price)}</span>
+                                      {simple && n > 0 ? (
+                                        <span className="bd-site-stepper">
+                                          <button type="button" onClick={() => addEntry(m.id, {}, -1)} aria-label={`${m.label}: eins weniger`}>−</button>
+                                          <span>{n}</span>
+                                          <button type="button" onClick={() => addEntry(m.id, {}, 1)} aria-label={`${m.label}: eins mehr`}>+</button>
+                                        </span>
+                                      ) : (
+                                        <button type="button" className={'bd-site-add' + (n > 0 ? ' has-n' : '')}
+                                          onClick={() => (simple ? addEntry(m.id, {}, 1) : setSheetItem(m.id))}
+                                          aria-label={simple ? `${m.label} in den Warenkorb` : `${m.label}: auswählen${n > 0 ? `, ${n} im Warenkorb` : ''}`}>
+                                          +{n > 0 && <b className="bd-site-add-n" aria-hidden>{n}</b>}
+                                        </button>
+                                      )}
+                                    </div>
                                   </div>
-                                </div>
-                              </li>
-                            ))}
+                                </li>
+                              );
+                            })}
                           </ul>
                         </section>
                       ))}
+
+                      <details className="bd-site-allergen-key">
+                        <summary>Allergene erklärt</summary>
+                        <dl>
+                          {Object.entries(ALLERGENS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                        </dl>
+                        <p>Fragen zu Allergenen? Ruf uns an: {CONTACT.phone}</p>
+                      </details>
 
                       <section className="bd-site-checkout" ref={checkoutRef}>
                         <h4 className="bd-site-group">Deine Bestellung</h4>
                         {cartLines.length ? (
                           <ul className="bd-site-lines">
                             {cartLines.map((l) => (
-                              <li key={l.id}><span>{l.qty}×</span>{l.name}<b>€ {fmt(l.price * l.qty)}</b></li>
+                              <li key={l.id}>
+                                <span>{l.qty}×</span>
+                                <span className="bd-site-line-name">{l.name}{l.opts && <small>{l.opts.join(' · ')}</small>}</span>
+                                <b>€ {fmt(l.price * l.qty)}</b>
+                                <span className="bd-site-line-step">
+                                  <button type="button" onClick={() => stepLine(l.id, -1)} aria-label={`${l.name}: eins weniger`}>−</button>
+                                  <button type="button" onClick={() => stepLine(l.id, 1)} aria-label={`${l.name}: eins mehr`}>+</button>
+                                </span>
+                              </li>
                             ))}
                             <li className="bd-site-sum"><span />Summe<b>€ {fmt(cartTotal)}</b></li>
                           </ul>
@@ -725,39 +969,21 @@ export function OrderDemo() {
                           <p className="bd-site-empty">Noch nichts im Warenkorb.</p>
                         )}
 
-                        <label className="bd-site-field">
-                          <span>Name *</span>
-                          <input value={guest.name} autoComplete="name" aria-invalid={tried && !nameOk}
-                            onChange={(e) => setGuest({ ...guest, name: e.target.value })} />
-                        </label>
-                        {tried && !nameOk && <p className="bd-site-err">Bitte gib deinen Namen an.</p>}
-
-                        <fieldset className={'bd-site-contact' + (tried && !contactOk ? ' is-bad' : '')}>
-                          <legend>E-Mail oder Telefon * <em>eines reicht</em></legend>
-                          <label className="bd-site-field">
-                            <span>E-Mail</span>
-                            <input type="email" inputMode="email" autoComplete="email" value={guest.email} aria-invalid={emailBad}
-                              placeholder="name@beispiel.at" onChange={(e) => setGuest({ ...guest, email: e.target.value })} />
-                          </label>
-                          {emailBad && <p className="bd-site-err">Diese E-Mail-Adresse stimmt noch nicht.</p>}
-                          <label className="bd-site-field">
-                            <span>Telefon</span>
-                            <input type="tel" inputMode="tel" autoComplete="tel" value={guest.phone} aria-invalid={phoneBad}
-                              placeholder="+43 …" onChange={(e) => setGuest({ ...guest, phone: e.target.value })} />
-                          </label>
-                          {phoneBad && <p className="bd-site-err">Diese Nummer ist zu kurz.</p>}
-                          {tried && !emailOk && !phoneOk && !emailBad && !phoneBad && <p className="bd-site-err">Bitte E-Mail oder Telefonnummer angeben, damit wir dir die Abholzeit schicken können.</p>}
-                          {contactOk && <p className="bd-site-hint">Bestätigung kommt per {channel}.</p>}
-                        </fieldset>
+                        {guestFields(tried, 'damit wir dir die Abholzeit schicken können.')}
 
                         <label className="bd-site-field">
                           <span>Anmerkung</span>
                           <input value={guest.note} placeholder="z. B. ohne Koriander" onChange={(e) => setGuest({ ...guest, note: e.target.value })} />
                         </label>
 
-                        <p className="bd-site-hint">Abholung: {CONTACT.building}<br />Zahlung bei Abholung, bar oder Karte</p>
-                        <button type="button" className="bd-site-btn" disabled={!cartCount || paused} onClick={placeOrder}>
-                          Jetzt bestellen · € {fmt(cartTotal)}
+                        <p className="bd-site-hint">Abholung: {CONTACT.building}<br />Zahlung bei Abholung, bar oder Karte. Alle Preise inkl. USt.</p>
+                        <p className="bd-site-legal">
+                          Es gelten unsere Bestellbedingungen. Wie wir deine Daten verwenden, steht in der{' '}
+                          <a href="/datenschutz/" target="_blank" rel="noopener">Datenschutzerklärung</a>.
+                        </p>
+                        <button type="button" className="bd-site-btn bd-site-btn--two" disabled={!cartCount || paused} onClick={placeOrder}>
+                          Zahlungspflichtig bestellen
+                          <small>€ {fmt(cartTotal)} · Zahlung bei Abholung</small>
                         </button>
                       </section>
 
@@ -771,7 +997,7 @@ export function OrderDemo() {
                     </>
                   )}
 
-                  {myOrder && myOrder.status === 'sent' && (
+                  {view === 'order' && myOrder && myOrder.status === 'sent' && (
                     <div className="bd-site-state">
                       <span className="bd-site-spinner" aria-hidden />
                       <p className="bd-site-kicker">Bestellung #{myOrder.no}</p>
@@ -780,7 +1006,7 @@ export function OrderDemo() {
                     </div>
                   )}
 
-                  {myOrder && (myOrder.status === 'accepted' || myOrder.status === 'ready') && myOrder.pickupAt && (
+                  {view === 'order' && myOrder && (myOrder.status === 'accepted' || myOrder.status === 'ready') && myOrder.pickupAt && (
                     <div className="bd-site-state">
                       <span className={'bd-site-mark' + (myOrder.status === 'ready' ? ' is-ready' : '')} aria-hidden>✓</span>
                       <p className="bd-site-kicker">Bestellung #{myOrder.no}</p>
@@ -798,7 +1024,7 @@ export function OrderDemo() {
                     </div>
                   )}
 
-                  {myOrder && myOrder.status === 'done' && (
+                  {view === 'order' && myOrder && myOrder.status === 'done' && (
                     <div className="bd-site-state">
                       <span className="bd-site-mark is-ready" aria-hidden>♥</span>
                       <p className="bd-site-kicker">Bestellung #{myOrder.no}</p>
@@ -808,7 +1034,7 @@ export function OrderDemo() {
                     </div>
                   )}
 
-                  {myOrder && myOrder.status === 'rejected' && (
+                  {view === 'order' && myOrder && myOrder.status === 'rejected' && (
                     <div className="bd-site-state">
                       <span className="bd-site-mark is-no" aria-hidden>!</span>
                       <p className="bd-site-kicker">Bestellung #{myOrder.no}</p>
@@ -818,7 +1044,105 @@ export function OrderDemo() {
                       <button type="button" className="bd-site-again" onClick={newGuestOrder}>Zurück zur Karte</button>
                     </div>
                   )}
+
+                  {/* Tischreservierung: Anfrage, Lisa bestätigt am Tablet */}
+                  {view === 'reserve' && !myRes && (
+                    <>
+                      <div className="bd-site-hero">
+                        <p className="bd-site-kicker">Tisch reservieren</p>
+                        <h3 className="bd-site-title">Wann kommt<br />ihr vorbei?</h3>
+                        <p className="bd-site-lead">Du schickst eine Anfrage, wir bestätigen sie meistens innerhalb weniger Minuten.</p>
+                      </div>
+                      <section className="bd-site-checkout bd-site-resform">
+                        <fieldset className="bd-site-pick">
+                          <legend>Tag</legend>
+                          <div className="bd-site-chips">
+                            {days.map((d) => {
+                              const open = pickable.includes(d);
+                              return (
+                                <button key={d.key} type="button" disabled={!open}
+                                  className={resDayObj?.key === d.key ? 'is-on' : ''}
+                                  title={d.closed ? `${d.closed}: geschlossen` : open ? undefined : 'heute keine Zeiten mehr frei'}
+                                  onClick={() => { setResDay(d.key); setResTime(null); }}>
+                                  {d.label}
+                                  {d.closed && <small>{d.closed === 'Samstag' ? 'zu' : d.closed}</small>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </fieldset>
+                        <fieldset className="bd-site-pick">
+                          <legend>Uhrzeit</legend>
+                          <div className="bd-site-chips">
+                            {slots.map((t) => (
+                              <button key={t} type="button" className={resTime === t ? 'is-on' : ''} onClick={() => setResTime(t)}>{t}</button>
+                            ))}
+                          </div>
+                          {resTried && !timeOk && <p className="bd-site-err">Bitte wähle eine Uhrzeit.</p>}
+                        </fieldset>
+                        <div className="bd-site-persons">
+                          <span>Personen</span>
+                          <span className="bd-site-stepper">
+                            <button type="button" onClick={() => setResPersons((p) => Math.max(1, p - 1))} aria-label="eine Person weniger">−</button>
+                            <span>{resPersons}</span>
+                            <button type="button" onClick={() => setResPersons((p) => Math.min(MAX_PERSONS, p + 1))} disabled={resPersons >= MAX_PERSONS} aria-label="eine Person mehr">+</button>
+                          </span>
+                        </div>
+                        {resPersons >= MAX_PERSONS && <p className="bd-site-hint">Mehr als {MAX_PERSONS} Personen? Ruf uns an: {CONTACT.phone}</p>}
+
+                        {guestFields(resTried, 'damit wir dir den Tisch bestätigen können.')}
+
+                        <label className="bd-site-field">
+                          <span>Anmerkung</span>
+                          <input value={resNote} placeholder="z. B. Kinderstuhl, Geburtstag" onChange={(e) => setResNote(e.target.value)} />
+                        </label>
+                        <p className="bd-site-hint">Die Reservierung ist kostenlos. Wenn ihr nicht kommen könnt, sag bitte kurz ab: {CONTACT.phone}</p>
+                        <button type="button" className="bd-site-btn" onClick={requestTable}>Tisch anfragen</button>
+                      </section>
+                    </>
+                  )}
+
+                  {view === 'reserve' && myRes && (
+                    <div className="bd-site-state">
+                      {myRes.status === 'sent' && (
+                        <>
+                          <span className="bd-site-spinner" aria-hidden />
+                          <p className="bd-site-kicker">Anfrage R{myRes.id}</p>
+                          <h3 className="bd-site-title">Angefragt.</h3>
+                          <p className="bd-site-lead">Tisch für {myRes.persons} am <b>{myRes.day} um {myRes.time} Uhr</b>. Das Restaurant bestätigt gleich.</p>
+                        </>
+                      )}
+                      {myRes.status === 'confirmed' && (
+                        <>
+                          <span className="bd-site-mark is-ready" aria-hidden>✓</span>
+                          <p className="bd-site-kicker">Reservierung R{myRes.id}</p>
+                          <h3 className="bd-site-title">Tisch bestätigt.</h3>
+                          <p className="bd-site-lead"><b>{myRes.day} um {myRes.time} Uhr</b> · {myRes.persons} {myRes.persons === 1 ? 'Person' : 'Personen'}</p>
+                          <div className="bd-site-msg">
+                            <span>{myRes.channel} an {myRes.notify}</span>
+                            {`Hallo ${myRes.name.split(' ')[0]}, dein Tisch für ${myRes.persons} am ${myRes.day} um ${myRes.time} Uhr ist reserviert. Bis bald im DC Tower!`}
+                          </div>
+                          <p className="bd-site-hint">{CONTACT.building}, {CONTACT.street}</p>
+                          <button type="button" className="bd-site-again" onClick={newReservation}>Noch einen Tisch anfragen</button>
+                        </>
+                      )}
+                      {myRes.status === 'declined' && (
+                        <>
+                          <span className="bd-site-mark is-no" aria-hidden>!</span>
+                          <p className="bd-site-kicker">Anfrage R{myRes.id}</p>
+                          <h3 className="bd-site-title">Leider nicht möglich.</h3>
+                          <p className="bd-site-lead">{myRes.reason}.</p>
+                          <p className="bd-site-hint">Diese Info kam auch per {myRes.channel}.<br />Fragen? {CONTACT.phone}</p>
+                          <button type="button" className="bd-site-again" onClick={newReservation}>Andere Zeit wählen</button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
+                {sheetItem && (
+                  <DishSheet key={sheetItem} item={itemById(sheetItem)} onClose={closeSheet}
+                    onAdd={(picks, qty) => { addEntry(sheetItem, picks, qty); setSheetItem(null); }} />
+                )}
               </div>
             </div>
 
@@ -864,34 +1188,17 @@ export function OrderDemo() {
 
                   <div className="bd-tab-body">
                     {/* Liste: das Dringendste oben */}
-                    <nav className="bd-queue" aria-label="Alle Bestellungen">
-                      {groups.map((g) => (
-                        <div key={g.key} className="bd-queue-group">
-                          <p className="bd-queue-label">{g.label} <span>{g.list.length}</span></p>
-                          {g.list.map((o) => (
-                            <button key={o.no} type="button"
-                              className={'bd-q bd-q--' + o.status + (current?.no === o.no ? ' is-current' : '')}
-                              onClick={() => setSelected(o.no)} aria-current={current?.no === o.no}>
-                              <span className="bd-q-top">
-                                <b>#{o.no}</b>
-                                {o.mine && <span className="bd-q-mine">Handy</span>}
-                                <span className="bd-q-when">
-                                  {o.status === 'sent' && now ? countdown(AUTO_REJECT_MS - (now - o.sentAt))
-                                    : (o.status === 'accepted' || o.status === 'ready') && o.pickupAt ? clock(o.pickupAt)
-                                    : o.status === 'rejected' ? 'abgelehnt' : 'bezahlt'}
-                                </span>
-                              </span>
-                              <span className="bd-q-name">{o.name}</span>
-                              <span className="bd-q-meta">{countOf(o.lines)} Gerichte · € {fmt(o.total)}</span>
-                            </button>
-                          ))}
-                        </div>
-                      ))}
+                    <nav className="bd-queue" aria-label="Alle Bestellungen und Reservierungen">
+                      {groups.filter((g) => g.key === 'sent').map(orderGroup)}
+                      {resGroup('res-new', 'Tisch-Anfragen', resNew)}
+                      {groups.filter((g) => g.key === 'accepted' || g.key === 'ready').map(orderGroup)}
+                      {resGroup('res-booked', 'Reservierungen', resBooked)}
+                      {groups.filter((g) => g.key === 'closed').map(orderGroup)}
                     </nav>
 
-                    {/* Details der gewählten Bestellung */}
+                    {/* Details der gewählten Bestellung oder Reservierung */}
                     <div className="bd-detail">
-                      {!current && (
+                      {!current && !currentRes && (
                         <div className="bd-tab-empty">
                           <p>Keine offenen Bestellungen.</p>
                           <span>Neue Bestellungen erscheinen hier sofort, mit Ton.</span>
@@ -908,7 +1215,11 @@ export function OrderDemo() {
                           <p className="bd-ticket-guest">{current.name} · {current.contact}</p>
                           <ul className="bd-ticket-lines">
                             {current.lines.map((l) => (
-                              <li key={l.id}><b>{l.qty}×</b> {l.name}<span>€ {fmt(l.price * l.qty)}</span></li>
+                              <li key={l.id}>
+                                <b>{l.qty}×</b>
+                                <div className="bd-ticket-item">{l.name}{l.opts && <small>{l.opts.join(' · ')}</small>}</div>
+                                <span>€ {fmt(l.price * l.qty)}</span>
+                              </li>
                             ))}
                           </ul>
                           {current.note && <p className="bd-ticket-note">„{current.note}“</p>}
@@ -965,6 +1276,44 @@ export function OrderDemo() {
 
                           {current.status === 'rejected' && <p className="bd-ticket-note">Abgelehnt: {current.reason}. Gast wurde per {current.channel} informiert.</p>}
                           {current.status === 'done' && <p className="bd-ticket-note">Abgeholt und bezahlt.</p>}
+                        </article>
+                      )}
+
+                      {currentRes && (
+                        <article key={'r' + currentRes.id} className={'bd-ticket bd-ticket--res' + (currentRes.status === 'sent' ? ' is-new' : '')}>
+                          <header className="bd-ticket-head">
+                            <span className={'bd-badge bd-badge--res-' + currentRes.status}>{RES_BADGE[currentRes.status]}</span>
+                            <strong>R{currentRes.id}</strong>
+                            <span>angefragt {clock(currentRes.sentAt)}</span>
+                          </header>
+                          <p className="bd-res-when">
+                            <b>{currentRes.day}</b> · {currentRes.time} Uhr · {currentRes.persons} {currentRes.persons === 1 ? 'Person' : 'Personen'}
+                          </p>
+                          <p className="bd-ticket-guest">{currentRes.name} · {currentRes.contact}</p>
+                          {currentRes.note && <p className="bd-ticket-note">„{currentRes.note}“</p>}
+
+                          {currentRes.status === 'sent' && !resDeclining && (
+                            <div className="bd-actions">
+                              <div className="bd-action-row">
+                                <button type="button" className="bd-btn bd-btn--green" onClick={() => confirmRes(currentRes)}>Tisch bestätigen</button>
+                                <button type="button" className="bd-btn bd-btn--ghost-dark" onClick={() => setResDeclining(true)}>Absagen</button>
+                              </div>
+                              <p className="bd-auto">Die Antwort geht per {currentRes.channel} an den Gast.</p>
+                            </div>
+                          )}
+                          {currentRes.status === 'sent' && resDeclining && (
+                            <div className="bd-actions">
+                              <p className="bd-actions-label">Warum? Der Gast bekommt den Grund.</p>
+                              <div className="bd-chips">
+                                {RES_DECLINE.map((r) => (
+                                  <button key={r} type="button" className="bd-chip" onClick={() => declineRes(currentRes, r)}>{r}</button>
+                                ))}
+                              </div>
+                              <button type="button" className="bd-link" onClick={() => setResDeclining(false)}>Zurück</button>
+                            </div>
+                          )}
+                          {currentRes.status === 'confirmed' && <p className="bd-ticket-note">Bestätigt. Der Gast wurde per {currentRes.channel} informiert.</p>}
+                          {currentRes.status === 'declined' && <p className="bd-ticket-note">Abgesagt: {currentRes.reason}. Der Gast wurde per {currentRes.channel} informiert.</p>}
                         </article>
                       )}
                     </div>
@@ -1034,7 +1383,10 @@ export function OrderDemo() {
                       <p className="bd-r-center">fertig um <b>{clock(receipt.pickupAt)}</b></p>
                       <hr />
                       {receipt.lines.map((l) => (
-                        <p key={l.id} className="bd-r-line"><span>{l.qty}× {l.name}</span><span>{fmt(l.price * l.qty)}</span></p>
+                        <div key={l.id}>
+                          <p className="bd-r-line"><span>{l.qty}× {l.name}</span><span>{fmt(l.price * l.qty)}</span></p>
+                          {l.opts?.map((x) => <p key={x} className="bd-r-opt">{x}</p>)}
+                        </div>
                       ))}
                       {receipt.note && <p className="bd-r-note">!! {receipt.note}</p>}
                       <hr />
@@ -1070,7 +1422,12 @@ export function OrderDemo() {
                                 <p className="bd-r-big">{STATION_LABEL[station].toUpperCase()} #{o.no}</p>
                                 <p className="bd-r-center">Abholung {clock(o.pickupAt)}</p>
                                 <hr />
-                                {items.map((l) => <p key={l.id}><b>{l.qty}×</b> {l.name}</p>)}
+                                {items.map((l) => (
+                                  <div key={l.id}>
+                                    <p><b>{l.qty}×</b> {l.name}</p>
+                                    {l.opts?.map((x) => <p key={x} className="bd-r-opt">{x}</p>)}
+                                  </div>
+                                ))}
                                 {station === 'kueche' && o.note && <p className="bd-r-note">!! {o.note}</p>}
                                 <hr />
                                 <p className="bd-r-center bd-r-small">{o.name}</p>

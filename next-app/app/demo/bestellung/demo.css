@@ -518,3 +518,106 @@
 @media (max-width: 1180px) {
   .bd-device--printer { max-width: 560px; }
 }
+
+/* ── Echte Karte: Auswahl, Allergene, Reservierung ── */
+.bd-site-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 14px 18px 0; padding: 4px; border: 1px solid var(--s-line-2); border-radius: 999px; }
+.bd-site-switch button {
+  appearance: none; cursor: pointer; min-height: 34px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--s-soft); font: 500 12.5px var(--font-dm), Arial, sans-serif; transition: background .2s, color .2s;
+}
+.bd-site-switch button.is-on { background: var(--s-paper); color: var(--s-bg); }
+.bd-site-intro { margin: 10px 0 0; color: var(--s-muted); font-size: 11.5px; line-height: 1.5; }
+.bd-site-allergens { margin: 6px 0 0 !important; color: var(--s-muted) !important; font-size: 10.5px !important; letter-spacing: .04em; }
+.bd-site-price { white-space: nowrap; }
+.bd-site-add { position: relative; flex: none; }
+.bd-site-add.has-n { border-color: var(--s-red); }
+.bd-site-add-n {
+  position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  background: var(--s-red); color: #fff; font-size: 10.5px; line-height: 17px; font-weight: 600; text-align: center;
+}
+.bd-site-stepper button:disabled { opacity: .4; cursor: not-allowed; }
+
+.bd-site-allergen-key { margin: 18px 18px 0; padding: 12px 14px; border: 1px solid var(--s-line); border-radius: 14px; color: var(--s-soft); font-size: 12px; }
+.bd-site-allergen-key summary { cursor: pointer; color: var(--s-paper); font-weight: 500; }
+.bd-site-allergen-key dl { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 12px 0 8px; }
+.bd-site-allergen-key dl div { display: flex; gap: 6px; }
+.bd-site-allergen-key dt { min-width: 12px; color: var(--s-paper); font-weight: 600; }
+.bd-site-allergen-key dd { margin: 0; }
+.bd-site-allergen-key p { margin: 0; color: var(--s-muted); font-size: 11.5px; }
+
+.bd-site-lines li .bd-site-line-name { min-width: 0; color: var(--s-paper); }
+.bd-site-line-name small { display: block; margin-top: 2px; color: var(--s-muted); font-size: 11px; line-height: 1.4; }
+.bd-site-line-step { grid-column: 2 / -1; display: flex; gap: 6px; margin-top: -2px; }
+.bd-site-line-step button {
+  appearance: none; cursor: pointer; width: 26px; height: 22px; border: 1px solid var(--s-line-2); border-radius: 999px;
+  background: transparent; color: var(--s-paper); font-size: 13px; line-height: 1;
+}
+.bd-site-line-step button:hover { border-color: var(--s-red); }
+.bd-site-legal { margin: 0; color: var(--s-muted); font-size: 11px; line-height: 1.55; }
+.bd-site-legal a { color: var(--s-soft); }
+
+/* Auswahl-Ebene über dem Handy-Bildschirm */
+.bd-sheet.bd-site {
+  position: absolute; inset: 12px; z-index: 4; display: flex; flex-direction: column; justify-content: flex-end;
+  border-radius: 34px; overflow: hidden; background: #000a; animation: bd-pop .2s ease-out;
+}
+.bd-sheet-card {
+  position: relative; max-height: 88%; overflow-y: auto; scrollbar-width: none; padding: 20px 18px 18px;
+  border-radius: 22px 22px 0 0; background: var(--s-panel); border-top: 1px solid var(--s-line-2); outline: none;
+}
+.bd-sheet-card::-webkit-scrollbar { display: none; }
+.bd-sheet-close {
+  position: absolute; top: 12px; right: 12px; appearance: none; cursor: pointer; width: 30px; height: 30px; border-radius: 50%;
+  border: 1px solid var(--s-line-2); background: transparent; color: var(--s-paper); font-size: 18px; line-height: 1;
+}
+.bd-sheet-title { margin: 0 36px 0 0; font-family: var(--bd-mincho); font-weight: 600; font-size: 19px; line-height: 1.25; color: var(--s-paper); }
+.bd-sheet-detail { margin: 6px 0 0; color: var(--s-soft); font-size: 12px; line-height: 1.5; }
+.bd-sheet-card .bd-site-tags { margin-top: 8px; }
+.bd-sheet-group { margin: 16px 0 0; padding: 0; border: 0; display: grid; gap: 6px; }
+.bd-sheet-group legend { margin-bottom: 6px; padding: 0; color: var(--s-paper); font-size: 11px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; }
+.bd-sheet-group legend em { margin-left: 4px; font-style: normal; text-transform: none; letter-spacing: 0; color: var(--s-muted); }
+.bd-sheet-choice {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--s-line-2); border-radius: 12px;
+  color: var(--s-paper); font-size: 13px; cursor: pointer; transition: border-color .2s, background .2s;
+}
+.bd-sheet-choice input { accent-color: var(--s-red); margin: 0; }
+.bd-sheet-choice b { margin-left: auto; flex: none; white-space: nowrap; font-weight: 500; color: var(--s-soft); font-size: 12px; }
+.bd-sheet-choice.is-on { border-color: var(--s-red); background: #2a1210; }
+.bd-sheet-allergens { margin: 16px 0 0; padding: 10px 12px; border-radius: 12px; background: #ffffff0a; color: var(--s-soft); font-size: 11.5px; line-height: 1.5; }
+.bd-sheet-allergens span { display: block; margin-bottom: 2px; color: var(--s-muted); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.bd-sheet-foot { position: sticky; bottom: -18px; display: flex; align-items: center; gap: 10px; margin: 16px -18px -18px; padding: 12px 18px 18px; background: var(--s-panel); border-top: 1px solid var(--s-line); }
+.bd-sheet-qty { flex: none; animation: none; }
+.bd-sheet-add { flex: 1; min-height: 44px; }
+
+/* Reservierung am Handy */
+.bd-site-resform { margin-top: 14px; border-top: 0; background: transparent; }
+.bd-site-pick { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.bd-site-pick legend { margin-bottom: 8px; padding: 0; color: var(--s-muted); font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; }
+.bd-site-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bd-site-chips button {
+  appearance: none; cursor: pointer; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--s-line-2); background: transparent;
+  color: var(--s-paper); font: 500 12px/1.2 var(--font-dm), Arial, sans-serif; text-align: center; transition: background .2s, border-color .2s;
+}
+.bd-site-chips button small { display: block; margin-top: 2px; font-size: 9.5px; color: var(--s-muted); }
+.bd-site-chips button.is-on { background: var(--s-paper); border-color: var(--s-paper); color: var(--s-bg); }
+.bd-site-chips button:disabled { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
+.bd-site-persons { display: flex; align-items: center; justify-content: space-between; color: var(--s-muted); font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; }
+
+/* Tablet: Extras, Tisch-Anfragen */
+.bd-ticket-item { min-width: 0; }
+.bd-ticket-item small { display: block; margin-top: 2px; color: var(--bd-muted); font-size: 12.5px; }
+.bd-q--res { border-left-color: #5b5fc7; }
+.bd-q--res-sent { background: #f3f3ff; animation: bd-pop .25s ease-out, bd-ring-res 1.4s ease-in-out infinite; }
+.bd-q--res-declined { opacity: .6; }
+.bd-q-tag { padding: 1px 6px; border-radius: 4px; background: #5b5fc7; color: #fff; font-size: 10px; font-weight: 600; letter-spacing: .04em; }
+.bd-ticket--res.is-new { border-color: #5b5fc7; animation: bd-pop .3s ease-out, bd-ring-res 1.4s ease-in-out infinite; }
+.bd-badge--res-sent { background: #5b5fc7; }
+.bd-badge--res-confirmed { background: var(--bd-green); }
+.bd-badge--res-declined { background: var(--bd-muted); }
+.bd-res-when { margin: 12px 0 0; font-size: 18px; }
+@keyframes bd-ring-res { 0%, 100% { box-shadow: 0 0 0 0 #5b5fc700; } 50% { box-shadow: 0 0 0 8px #5b5fc733; } }
+
+/* Bon: Sauce und Extras unter dem Gericht */
+.bd-r-opt { padding-left: 2.2em; font-size: .92em; }
+.bd-site-btn--two { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 16px; }
+.bd-site-btn--two small { font-size: 11px; letter-spacing: .02em; opacity: .85; }
