@@ -1,0 +1,4 @@
+# Die Adressen auf pages.dev sollen nicht in Google erscheinen.
+# Gilt nur dort, nicht für die echte Domain godctower.com.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
