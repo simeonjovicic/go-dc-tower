@@ -35,6 +35,7 @@ Ab 1. Mai 2027 ist jede davon tot.
 - [ ] Umsatz- und Bestellberichte exportieren (für Lisas Buchhaltung und für unsere Planung: Bestellungen pro Tag, Stoßzeiten)
 - [ ] Kundenliste nur, wenn die Gäste dem Newsletter zugestimmt haben. Ohne Zustimmung nicht übernehmen.
 - [ ] Karte und Einstellungen (ist mit dem Stand vom 24.12. schon erledigt, kurz vor dem Umstieg noch einmal abgleichen)
+- [ ] Karte über die GloriaFood-Schnittstelle übernehmen („Fetch Menu“, [README](README.md#was-wir-am-2412-herausgefunden-haben), Punkt 7): Größen, Extras, Aufpreise und Allergene, statt abzutippen
 
 ## 4. Zugänge und Konten (Lisa oder Lee fragen)
 
@@ -44,16 +45,30 @@ Ab 1. Mai 2027 ist jede davon tot.
 - [ ] SMS-Versand, falls Gäste nur eine Telefonnummer angeben
 - [ ] Hosting und Datenbank: auf wessen Namen? In der EU.
 - [ ] Auftragsverarbeitungsvertrag zwischen Lin & Huang GmbH und Hango (siehe [recht-entwurf.md](recht-entwurf.md))
+- [ ] GloriaFood-Admin: Schlüssel für „Fetch Menu“ erzeugen, später für „Push Accepted Orders“ (erst nach dem AVV)
 
 ## 5. Testwoche
 
 - [ ] Eigener Epson für unser System. Ein Bluetooth-Drucker spricht nur mit einem Gerät gleichzeitig, der von Lisa bleibt bei GloriaFood.
+- [ ] Zweites Tablet, falls der Wach-Test zeigt, dass Chrome im Hintergrund einfriert. Sonst können GloriaFood und unsere Seite auf einem Tablet nicht beide piepen.
+- [ ] Schon vor der Testwoche möglich: Parallelbetrieb. GloriaFood schickt jede angenommene Bestellung auch an unseren Server („Push Accepted Orders“), wir drucken sie bei uns mit. Erst nach dem AVV, Gästedaten verwerfen wir beim Empfang.
 - [ ] Testbestellungen drucken „TEST · NICHT KOCHEN“ (im Labor: `npm run testbon`)
-- [ ] Ablauf aus [vor-ort-test.md](vor-ort-test.md) einmal komplett durchspielen
+- [ ] Mit dem echten System die Ausfälle aus [vor-ort-test.md](vor-ort-test.md#4-ausfälle-durchspielen-15-minuten) durchspielen, auch die Punkte mit „Testwoche“
 - [ ] Eine Woche echte Bestellungen von Freunden, Hango-Team und Stammgästen, GloriaFood läuft parallel weiter
 - [ ] Lisa und das Team kennen den [Notfallplan](notfallplan.md)
 
 ## 6. Livegang
+
+**Am Tag davor: Tablet einrichten** (Plan A, mit Lisas OK). Die Menüs heißen je nach Hersteller etwas anders.
+
+- [ ] Bestellseite in Chrome öffnen, Menü ⋮ → „Zum Startbildschirm hinzufügen“. Sie startet dann wie eine App ohne Adressleiste, und Chrome lässt den Ton dort meist ohne Antippen zu.
+- [ ] Einstellungen → Apps → Chrome → Akku: „Nicht eingeschränkt“. Bei Samsung zusätzlich in den Akku-Einstellungen nachsehen, dass Chrome nicht bei den schlafenden Apps steht.
+- [ ] Bildschirm an, solange das Tablet lädt: Entwickleroptionen → „Aktiv lassen“. Die Entwickleroptionen erscheinen nach 7-mal Tippen auf „Build-Nummer“ (Einstellungen → Tablet-Info).
+- [ ] „App fixieren“ einschalten (unter Sicherheit) und die Bestellseite fixieren, damit sie niemand aus Versehen wegwischt. Lösen: Zurück und Übersicht gleichzeitig gedrückt halten, bei Gestensteuerung nach oben wischen und halten. Erst fixieren, wenn GloriaFood an diesem Tablet nicht mehr gebraucht wird.
+- [ ] Medienlautstärke ganz hoch, „Nicht stören“ aus. Die Seite piept über die Medienlautstärke, nicht über den Klingelton.
+- [ ] Am Ladegerät den Wach-Test über Nacht laufen lassen und morgens das Ergebnis ansehen
+
+**Am Tag selbst**
 
 - [ ] Ruhiger Tag, nicht Freitag, nicht vor einem Feiertag. Am besten Dienstag früh vor Öffnung.
 - [ ] Website-Knöpfe auf das neue System umstellen
@@ -65,7 +80,7 @@ Ab 1. Mai 2027 ist jede davon tot.
 ## 7. Rückweg, falls etwas schiefgeht (bis 30.04.)
 
 1. Schalter auf „GloriaFood“ (Website zeigt wieder die alten Knöpfe)
-2. GloriaFood-App am Tablet öffnen, Drucker dort wieder verbinden
+2. Fixierung der Bestellseite lösen (Zurück und Übersicht gleichzeitig gedrückt halten), dann die GloriaFood-App öffnen und den Drucker dort wieder verbinden
 3. Hango Bescheid geben
 
 Nach dem 30.04. gibt es keinen Rückweg mehr. Bis dahin muss das neue System einige Wochen ohne Probleme gelaufen sein.

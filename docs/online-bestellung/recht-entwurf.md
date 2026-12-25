@@ -14,7 +14,8 @@
 | Hinweis: kein Rücktrittsrecht, weil frisch zubereitet und schnell verderblich | § 4 Abs. 1 Z 11 und § 18 Abs. 1 Z 4 FAGG | Bestellbedingungen, Bestätigungsmail |
 | Bestätigung auf dauerhaftem Datenträger, also die E-Mail mit allen Angaben | § 7 Abs. 3 FAGG | Mail-Vorlage im echten System |
 | Datenschutzhinweis am Formular, Datenschutzerklärung aktualisiert | Art. 13 DSGVO | Hinweis drin, Erklärung siehe unten |
-| Alkohol nur ab 16, Spirituosen und Mischgetränke damit erst ab 18. Ausweis bei Abholung. | Wiener Jugendschutzgesetz | Hinweis bei Wein und Cocktails ergänzen |
+| Alkohol nur ab 16, Spirituosen und Mischgetränke damit erst ab 18. Ausweis bei Abholung. | Wiener Jugendschutzgesetz | fehlt noch, auch beim Bier: Hinweis bei Bier, Wein und Cocktails ergänzen |
+| Bestellseite und Reservierung barrierefrei, außer bei Kleinstunternehmen | Barrierefreiheitsgesetz (BaFG) | offen, siehe Abschnitt 5 |
 
 ## 2. Bestellbedingungen (Entwurf)
 
@@ -75,3 +76,16 @@ Was nach Art. 28 Abs. 3 DSGVO drinstehen muss. Am einfachsten auf Basis des WKO-
 - Unterstützung bei Anfragen von Gästen und bei Datenpannen (Hango meldet sofort, Lisa meldet binnen 72 Stunden an die Behörde)
 - Am Vertragsende: alle Daten an Lisa exportieren, danach löschen
 - Nachweise und Kontrollen
+
+Der Vertrag muss schon stehen, bevor GloriaFood für den Parallelbetrieb angenommene Bestellungen an unseren Server schickt ([README](README.md#was-wir-am-2412-herausgefunden-haben), Punkt 7). Vorher empfangen wir nichts.
+
+## 5. Barrierefreiheit
+
+Seit 28.06.2025 gilt das Barrierefreiheitsgesetz (BaFG). Online-Bestellungen und Online-Reservierungen fallen laut WKO darunter, auch in der Gastronomie.
+
+- **Ausnahme:** Kleinstunternehmen, die Dienstleistungen anbieten: weniger als 10 Beschäftigte und höchstens 2 Mio. € Jahresumsatz oder Bilanzsumme. Werden die Grenzen später überschritten, muss die Seite nachgerüstet werden.
+- **Bei Lisa klären:** Wie viele Beschäftigte hat die Lin & Huang GmbH?
+- **Wenn das Gesetz gilt:** Bestellseite und Reservierung barrierefrei, in der Praxis nach WCAG 2.1 AA: genug Kontrast, mit Tastatur und Screenreader bedienbar, beschriftete Felder, Fehler als Text. Dazu die Information, wie die Seite die Anforderungen erfüllt, z. B. in den Bestellbedingungen.
+- **Unsere Linie:** von Anfang an so bauen, auch wenn die Ausnahme greift. Nachrüsten ist teurer. Die Kontraste der dunklen Website prüfen.
+
+Quellen: [WKO: Barrierefreiheitsgesetz im E-Commerce](https://www.wko.at/internetrecht/barrierefreiheitsgesetz-e-commerce-faq), [WKO: Barrierefreiheitsgesetz für Tourismus- und Freizeitbetriebe](https://www.wko.at/oe/tourismus-freizeitwirtschaft/das-barrierefreiheitsgesetz-fuer-tourismus-und-freizeitbetriebe)

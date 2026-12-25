@@ -4,6 +4,7 @@ Abgeschrieben von der öffentlichen Bestellseite:
 https://www.foodbooking.com/ordering/restaurant/menu?restaurant_uid=548b70b8-d40c-4821-9093-68a955a5afb5
 
 GloriaFood wird am 30.04.2027 abgeschaltet. Danach ist diese Seite weg. Was wir übernehmen müssen, steht hier.
+Größen, Extras und Aufpreise bekommen wir vollständig über die GloriaFood-Schnittstelle („Fetch Menu“, [README](README.md#was-wir-am-2412-herausgefunden-haben), Punkt 7). Diese Abschrift bleibt die Sicherung.
 
 ## Funktionen, die Lisa nutzt
 

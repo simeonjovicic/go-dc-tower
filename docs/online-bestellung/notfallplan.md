@@ -5,9 +5,10 @@ Für Lisa und das Team. Ausdrucken und neben das Tablet hängen.
 ## Das Tablet piept nicht, obwohl Bestellungen kommen müssten
 
 1. Ist das Tablet an und am Ladegerät? Ist die Bestellseite offen?
-2. Oben steht „Online“? Wenn nicht: WLAN prüfen, Seite neu laden.
-3. Geht es nach 2 Minuten nicht: „Problem melden“ antippen oder Hango anrufen.
-4. In der Zwischenzeit: Online-Bestellungen pausieren. Die Gäste sehen dann „gerade pausiert“ und rufen an.
+2. Steht dort „Zum Starten antippen“? Einmal antippen, dann ist der Ton wieder an. Das kommt nach einem Neustart oder Update.
+3. Oben steht „Online“? Wenn nicht: WLAN prüfen, Seite neu laden.
+4. Geht es nach 2 Minuten nicht: „Problem melden“ antippen oder Hango anrufen.
+5. In der Zwischenzeit: Online-Bestellungen pausieren. Die Gäste sehen dann „gerade pausiert“ und rufen an.
 
 ## Der Bon kommt nicht aus dem Drucker
 
@@ -32,8 +33,14 @@ Für Lisa und das Team. Ausdrucken und neben das Tablet hängen.
 Wenn gar nichts geht:
 
 1. In den Einstellungen den Schalter „GloriaFood“ umlegen. Die Website zeigt dann wieder die alten Knöpfe.
-2. GloriaFood-App am Tablet öffnen, Drucker dort verbinden.
+2. Fixierung der Bestellseite lösen (Zurück und Übersicht gleichzeitig gedrückt halten), GloriaFood-App öffnen, Drucker dort verbinden.
 3. Hango Bescheid geben.
+
+## Nach einem Neustart oder Update des Tablets
+
+1. Bestellseite am Startbildschirm öffnen.
+2. Einmal antippen, damit der Ton an ist.
+3. Wieder fixieren: Übersicht öffnen, oben auf das Symbol der Seite tippen, „Fixieren“.
 
 ## Kontakt
 
