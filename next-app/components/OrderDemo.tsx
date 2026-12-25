@@ -728,7 +728,7 @@ export function OrderDemo() {
             </span>
           </span>
           <span className="bd-q-name">{o.name}</span>
-          <span className="bd-q-meta">{countOf(o.lines)} Gerichte · € {fmt(o.total)}</span>
+          <span className="bd-q-meta">{countOf(o.lines)} Artikel · € {fmt(o.total)}</span>
         </button>
       ))}
     </div>
@@ -1377,23 +1377,26 @@ export function OrderDemo() {
                 <div className="bd-printer-body"><span className={'bd-led' + (printerDown ? ' is-down' : printing ? ' is-busy' : '')} /></div>
                 <div className="bd-paper-slot">
                   {receipt && receipt.pickupAt && lastPrinted && (
+                    // Aufgebaut wie der GloriaFood-Bon, den das Team kennt. Gleicher Bon wie im Bon-Labor (printer-lab/bons.ts).
                     <div className="bd-receipt" key={lastPrinted.seq}>
-                      <p className="bd-r-center"><b>{BRAND.name.toUpperCase()}</b><br />{BRAND.place}</p>
-                      <p className="bd-r-big">ABHOLUNG #{receipt.no}</p>
-                      <p className="bd-r-center">fertig um <b>{clock(receipt.pickupAt)}</b></p>
-                      <hr />
+                      <p className="bd-r-bar">Zahlung bei Abholung</p>
+                      <p className="bd-r-bar"><span>Fertig um</span><b>{clock(receipt.pickupAt)}</b></p>
+                      <p className="bd-r-bar"><span>Abholung</span><b>#{receipt.no}</b></p>
+                      <p className="bd-r-line bd-r-field"><span>Bestellt</span><span>{clock(receipt.sentAt)}</span></p>
+                      <p className="bd-r-head">Kundendaten</p>
+                      <p className="bd-r-line bd-r-field"><span>Name</span><span>{receipt.name}</span></p>
+                      <p className="bd-r-line bd-r-field"><span>{receipt.notify.includes('@') ? 'E-Mail' : 'Telefon'}</span><span>{receipt.notify}</span></p>
+                      <p className="bd-r-head">Artikel</p>
                       {receipt.lines.map((l) => (
                         <div key={l.id}>
-                          <p className="bd-r-line"><span>{l.qty}× {l.name}</span><span>{fmt(l.price * l.qty)}</span></p>
+                          <p className="bd-r-line bd-r-item"><span>{l.qty}× {l.name}</span><span>{fmt(l.price * l.qty)}</span></p>
                           {l.opts?.map((x) => <p key={x} className="bd-r-opt">{x}</p>)}
                         </div>
                       ))}
                       {receipt.note && <p className="bd-r-note">!! {receipt.note}</p>}
-                      <hr />
-                      <p className="bd-r-line"><b>SUMME EUR</b><b>{fmt(receipt.total)}</b></p>
-                      <p className="bd-r-center">NICHT BEZAHLT<br />Zahlung bei Abholung</p>
-                      <hr />
-                      <p>{receipt.name}<br />{receipt.notify}</p>
+                      <hr className="bd-r-dots" />
+                      <p className="bd-r-line bd-r-total"><span>Total</span><span>{fmt(receipt.total)} €</span></p>
+                      <p className="bd-r-paid"><span>[ ] Bezahlt</span><b>[X] NICHT BEZAHLT</b></p>
                       <p className="bd-r-center bd-r-small">Küchenbon · kein Zahlungsbeleg</p>
                     </div>
                   )}

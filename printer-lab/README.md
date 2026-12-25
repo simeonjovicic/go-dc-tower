@@ -10,6 +10,9 @@ Echte Bons für die Online-Bestellung testen, ohne Drucker. Drei emulierte Druck
 
 Die Bons sind dieselben Bytes, die später an die echten Drucker gehen.
 
+Der Abholbon für den Epson ist wie der GloriaFood-Bon aufgebaut, den das Team kennt: oben drei schwarze Balken (Zahlung, Abholzeit oder „Später“ mit Datum, Abholung mit Nummer), dann Kundendaten, Artikel und Total, unten „Bezahlt“ und „Nicht bezahlt“ zum Ankreuzen.
+Anders als bei GloriaFood: Abholzeit und Nummer groß, kurze Nummer statt zehn Stellen, Gerichte doppelt hoch, Notizen schwarz hinterlegt, keine Steuerzeile (den Beleg macht die Kasse).
+
 ## Starten
 
 Braucht Node 23.6 oder neuer (führt TypeScript direkt aus).
@@ -21,8 +24,9 @@ npm run drucker   # Terminal 1: Drucker starten, Vorschau auf http://localhost:3
 npm run bon       # Terminal 2: Annas Bestellung an den Epson
 npm run direkt    # zusätzlich an Küche und Bar (Ausbaustufe)
 npm run rush      # Mittags-Rush: drei Bestellungen an alle Drucker
+npm run vorbestellung   # Vorbestellung: oben „Später“ mit Datum, wie bei GloriaFood
 npm run testbon   # Testbestellung „TEST · NICHT KOCHEN“ an alle Drucker (Testwoche)
-npm test          # prüft Inhalte, Extras, Umlaute, Zeilenbreite, Probebon und Drucker-Ausfall
+npm test          # prüft Aufbau, Extras, Vorbestellung, Umlaute, Zeilenbreite, Probebon und Drucker-Ausfall
 ```
 
 ## Auf echte Drucker umstellen
@@ -43,14 +47,14 @@ Das muss am echten Gerät getestet werden:
 - „Papier leer“ und „Deckel offen“: Der Emulator meldet keinen Status zurück. Der Tablet-Check fragt den echten Drucker danach.
 - Umlaute und € auf echtem Papier (Zeichensatz PC858, `ESC t 19`)
 - Zeilen mit genau voller Breite: Kommt eine Leerzeile dazwischen?
-- Invers-Druck der Notiz auf dem Metapace
+- Invers-Druck auf echtem Papier: die schwarzen Balken oben am Epson, die Notiz auch am Metapace
 - Logo: Der Emulator zeigt keine Bilder
 
 ## Dateien
 
 - `../next-app/lib/bon/escpos.ts`: ESC/POS-Baukasten (Zeichensatz, Größe, Fett, Umbruch, Schnitt). Liegt im Next-Projekt, weil der Tablet-Check im Browser denselben Code nutzt.
 - `../next-app/lib/bon/probe.ts`: Probebon und Drucker-Abfrage (Modell, Papier) für den Tablet-Check
-- `bons.ts`: Layouts für den Abholbon (Epson) und den Stationsbon (Küche, Bar), mit Sauce und Extras unter dem Gericht und TEST-Markierung
+- `bons.ts`: Layouts für den Abholbon (Epson, aufgebaut wie der GloriaFood-Bon) und den Stationsbon (Küche, Bar), mit Sauce und Extras unter dem Gericht, Vorbestellung und TEST-Markierung
 - `orders.ts`: Testbestellungen aus der Demo, nur erfundene Daten
 - `send.ts`: schickt an Netzwerk oder Bluetooth, wartet bei Ausfall und druckt nach
 - `start-drucker.ts`: startet den Emulator ([escpos-emulator](https://github.com/lezram/escpos-emulator)) mit den drei Druckern

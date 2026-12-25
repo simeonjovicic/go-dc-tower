@@ -11,6 +11,7 @@
     "bon": "node bon.ts",
     "direkt": "node bon.ts --direkt",
     "rush": "node bon.ts --rush --direkt",
+    "vorbestellung": "node bon.ts --vorbestellung",
     "testbon": "node bon.ts --test --direkt",
     "test": "node test.ts"
   },

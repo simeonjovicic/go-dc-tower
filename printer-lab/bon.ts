@@ -2,14 +2,21 @@
 //   node bon.ts                   Annas Bestellung an den Epson
 //   node bon.ts --direkt          zusätzlich an Küche und Bar (Ausbaustufe)
 //   node bon.ts --rush --direkt   Mittags-Rush: drei Bestellungen kurz hintereinander
+//   node bon.ts --vorbestellung   Vorbestellung für später, oben „Später“ mit Datum wie bei GloriaFood
 //   node bon.ts --test --direkt   Testbestellung für die Testwoche: „TEST · NICHT KOCHEN“
 import { abholBon, stationsBon } from './bons.ts';
-import { anna, rush, testOrder } from './orders.ts';
+import { anna, rush, testOrder, vorbestellung } from './orders.ts';
 import { print, targets } from './send.ts';
 
 const args = new Set(process.argv.slice(2));
 const direkt = args.has('--direkt');
-const orders = args.has('--test') ? [testOrder()] : args.has('--rush') ? rush() : [anna()];
+const orders = args.has('--test')
+  ? [testOrder()]
+  : args.has('--rush')
+    ? rush()
+    : args.has('--vorbestellung')
+      ? [vorbestellung()]
+      : [anna()];
 const t = targets();
 
 for (const [i, o] of orders.entries()) {

@@ -1,8 +1,8 @@
 // Prüft das Bon-Labor gegen den laufenden Emulator. Vorher: npm run drucker
 import assert from 'node:assert/strict';
 import { parseAnswer, probeBon, ruler } from '../next-app/lib/bon/probe.ts';
-import { abholBon, stationsBon, TEST_LABEL } from './bons.ts';
-import { anna, order, testOrder } from './orders.ts';
+import { abholBon, dayTime, stationsBon, TEST_LABEL } from './bons.ts';
+import { anna, order, rush, testOrder, vorbestellung } from './orders.ts';
 import { print, targets } from './send.ts';
 
 const API = process.env.EMULATOR_API ?? 'http://localhost:3100/api/printers';
@@ -66,12 +66,36 @@ try {
 }
 for (const id of ['epson', 'kueche', 'bar']) await fetch(`${API}/${id}/receipts`, { method: 'DELETE' });
 
-await check('Epson: Abholbon mit Nummer, Zeit, Posten, Notiz, Summe und Hinweis', async () => {
-  const txt = await printAndRead('epson', abholBon(anna(), t.epson.cols));
+await check('Epson: Abholbon wie bei GloriaFood, mit Balken, Kundendaten, Posten, Notiz und Bezahlt-Feld', async () => {
+  const o = anna();
+  const txt = await printAndRead('epson', abholBon(o, t.epson.cols));
   contains(txt, [
-    'ABHOLUNG #1041', 'fertig um', '1× La Mien mit Rind', '14,50', '1× Xiao Long Bao', '6,90',
-    '!! Bitte ohne Koriander', 'SUMME EUR', '21,40', 'NICHT BEZAHLT', 'Küchenbon · kein Zahlungsbeleg',
+    'Zahlung bei Abholung', 'Fertig um', 'Abholung', '#1041', 'Kundendaten', 'Anna Berger', 'E-Mail',
+    'anna.berger@example.com', 'Artikel', '1× La Mien mit Rind', '14,50', '1× Xiao Long Bao', '6,90',
+    '!! Bitte ohne Koriander', 'Total', '21,40 €', '[ ] Bezahlt', '[X] NICHT BEZAHLT', 'Küchenbon · kein Zahlungsbeleg',
   ]);
+  const lines = txt.split('\n');
+  const at = (s: string) => lines.findIndex((l) => l.includes(s));
+  assert.ok(at('Zahlung bei Abholung') < at('Kundendaten') && at('Kundendaten') < at('Artikel') && at('Artikel') < at('[X] NICHT BEZAHLT'),
+    'Reihenfolge wie bei GloriaFood: Balken, Kundendaten, Artikel, Bezahlt');
+  assert.ok(lines.some((l) => l.includes('Fertig um') && l.includes(o.pickupAt.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' }))),
+    'Abholzeit steht im Balken');
+  const phone = await printAndRead('epson', abholBon(rush()[0], t.epson.cols));
+  assert.ok(phone.split('\n').some((l) => l.startsWith('Telefon') && l.endsWith('+43 664 234 56 78')), 'Telefonnummer mit Bezeichnung');
+});
+
+await check('Vorbestellung: „Später“ mit Datum im Balken und auf dem Küchenbon, online bezahlt angekreuzt', async () => {
+  const o = vorbestellung();
+  const when = dayTime(o.pickupAt);
+  const e = await printAndRead('epson', abholBon(o, t.epson.cols));
+  contains(e, ['Später', when, '2× Gyoza Vegetarisch 10 Stk.', '26,40', '[X] NICHT BEZAHLT']);
+  assert.ok(e.split('\n').some((l) => l.includes('Später') && l.includes(when)), 'Später und Datum stehen im selben Balken');
+  assert.equal(o.pickupAt.getMinutes() % 15, 0, 'Vorbestellung auf die Viertelstunde');
+  contains(await printAndRead('kueche', stationsBon(o, 'kueche', t.kueche.cols)), [`Abholung ${when}`]);
+
+  const paid = await printAndRead('epson', abholBon({ ...o, paid: true }, t.epson.cols));
+  contains(paid, ['Online bezahlt', '[X] BEZAHLT', '[ ] Nicht bezahlt']);
+  assert.ok(!paid.includes('NICHT BEZAHLT'), 'Bezahlte Bestellung darf nicht NICHT BEZAHLT zeigen');
 });
 
 await check('Küche und Bar bekommen nur ihre eigenen Posten, mit Sauce und Extras', async () => {
@@ -84,7 +108,7 @@ await check('Küche und Bar bekommen nur ihre eigenen Posten, mit Sauce und Extr
   const e = await printAndRead('epson', abholBon(o, t.epson.cols));
   contains(k, ['KÜCHE #1044', '1× Poké Bowl Lachs', 'Sauce: Mango', '+ extra Sauce', '1× Edamame', '!! Ohne Gurke']);
   contains(b, ['BAR #1044', '1× Matcha Latte', 'kalt']);
-  contains(e, ['1× Poké Bowl Lachs', '16,70', 'Sauce: Mango', '+ extra Sauce', 'SUMME EUR', '28,20']);
+  contains(e, ['1× Poké Bowl Lachs', '16,70', 'Sauce: Mango', '+ extra Sauce', 'Total', '28,20 €']);
   assert.ok(!k.includes('Matcha'), 'Getränk ist auf dem Küchenbon gelandet');
   assert.ok(!b.includes('Poké') && !b.includes('Gurke'), 'Essen oder Notiz ist auf dem Barbon gelandet');
   assert.equal(stationsBon(anna(), 'bar', t.bar.cols), null, 'Bestellung ohne Getränke darf keinen Barbon drucken');
@@ -133,6 +157,7 @@ await check('Umlaute, €-Zeichen und fremde Sonderzeichen', async () => {
   });
   const txt = await printAndRead('epson', abholBon(o, t.epson.cols));
   contains(txt, ['Elif Yilmaz', '!! Größe "M" - Soße extra, 2 € Trinkgeld']);
+  assert.ok(txt.split('\n').some((l) => l.startsWith('Name') && l.endsWith('Elif Yilmaz')), 'Name steht rechts wie bei GloriaFood');
 });
 
 await check('Große Bestellung: lange Posten und Notizen brechen sauber um', async () => {
