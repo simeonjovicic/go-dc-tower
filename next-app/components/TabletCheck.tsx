@@ -2,14 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { parseAnswer, PRINTER_QUERY, probeBon } from '@/lib/bon/probe';
+import { deviceVerdict, readDevice, withHints, type Device } from '@/lib/tablet/device';
+import { wachLines, wachRows, wachVerdict } from '@/lib/wach/wach';
 import { BRAND } from '@/components/site-data';
+import { useWach } from '@/components/useWach';
 
 /**
- * Tablet-Check: Lisa öffnet die Seite am Tablet im Lokal und weiß in zwei Minuten,
- * ob unser Bestellsystem dort direkt drucken kann. Prüft Gerät und Browser, Ton,
- * „Bildschirm bleibt an“ und druckt per Bluetooth (Web Serial) einen Probebon mit
- * demselben Bon-Code wie das Bon-Labor. Fragt dabei Modell und Papierstatus beim Drucker ab.
- * Es wird nichts gespeichert und nichts gesendet: Lisa schickt uns das Ergebnis selbst.
+ * Tablet-Check: Lisa öffnet die Seite am Tablet im Lokal und weiß in ein paar Minuten,
+ * ob unser Bestellsystem dort direkt drucken kann. Prüft Gerät und Browser (lib/tablet),
+ * den Ton, auch bei dunklem Bildschirm, „Bildschirm bleibt an“ und druckt per Bluetooth (Web Serial)
+ * einen Probebon mit demselben Bon-Code wie das Bon-Labor. Fragt dabei Modell und Papierstatus beim Drucker ab.
+ * Der Wach-Test (useWach) misst, ob die Seite den ganzen Termin über wach bleibt.
+ * Nichts wird gesendet: Lisa schickt uns das Ergebnis selbst. Die Ergebnisse bleiben in diesem
+ * Browser, damit ein Neuladen sie nicht löscht, bis jemand „Alles zurücksetzen“ drückt.
  */
 
 type Status = 'idle' | 'busy' | 'ok' | 'warn' | 'fail';
@@ -25,47 +30,18 @@ type SerialPortLike = {
   getInfo(): { usbVendorId?: number; usbProductId?: number; bluetoothServiceClassId?: number | string };
 };
 type SerialLike = { requestPort(o?: object): Promise<SerialPortLike> };
-type UAData = { getHighEntropyValues(h: string[]): Promise<{ model?: string; platformVersion?: string }> };
+type UAData = { platform?: string; getHighEntropyValues(h: string[]): Promise<{ model?: string; platformVersion?: string }> };
 
-/** Ab dieser Chrome-Version druckt Android per Bluetooth aus dem Browser (Web Serial über RFCOMM). */
-const MIN_CHROME = 138;
+/** So lange wartet „Ton in 30 Sekunden“: Zeit genug, um den Bildschirm auszuschalten. */
+const DARK_MS = 30_000;
 
-type Device = { os: string; browser: string; model: string; screen: string; android: boolean; apple: boolean; chrome: number | null; serial: boolean };
-
-function detect(): Device {
-  const ua = navigator.userAgent;
-  const android = /Android (\d+(?:\.\d+)?)/.exec(ua);
-  const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const apple = ipad || /iPhone|iPod/.test(ua);
-  const samsung = /SamsungBrowser\/(\d+)/.exec(ua);
-  const edge = /EdgA?\/(\d+)/.exec(ua);
-  const firefox = /Firefox\/(\d+)/.exec(ua);
-  const chrome = /Chrome\/(\d+)/.exec(ua);
-  const os = android ? `Android ${android[1]}` : ipad ? 'iPadOS' : apple ? 'iOS'
-    : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'unbekannt';
-  const browser = samsung ? `Samsung Internet ${samsung[1]}` : edge ? `Edge ${edge[1]}` : firefox ? `Firefox ${firefox[1]}`
-    : chrome && !apple ? `Chrome ${chrome[1]}` : /Safari/.test(ua) ? 'Safari' : 'unbekannt';
-  return {
-    os, browser, model: '', android: !!android, apple,
-    chrome: chrome && !samsung && !edge && !apple ? Number(chrome[1]) : null,
-    screen: `${screen.width}×${screen.height}`,
-    serial: 'serial' in navigator,
-  };
-}
-
-function deviceVerdict(d: Device): Result {
-  if (d.apple) return { status: 'fail', text: 'iPad oder iPhone: Hier kann kein Browser direkt drucken.', detail: 'Kein Problem, dafür gibt es Plan B: eine kleine App fürs Tablet. Wir melden uns.' };
-  if (d.android && d.serial) return { status: 'ok', text: 'Passt. Dieses Tablet kann aus dem Browser drucken.' };
-  if (d.android && d.chrome !== null && d.chrome < MIN_CHROME) return { status: 'warn', text: `Chrome ist zu alt (Version ${d.chrome}).`, detail: `Bitte im Play Store „Chrome“ aktualisieren (mindestens Version ${MIN_CHROME}) und die Seite neu laden.` };
-  if (d.android && d.chrome === null) return { status: 'warn', text: 'Bitte diese Seite in Google Chrome öffnen.', detail: 'Andere Browser können nicht direkt drucken.' };
-  if (d.serial) return { status: 'warn', text: 'Das ist kein Tablet, aber drucken geht hier auch.', detail: 'Für den echten Test bitte am Tablet im Lokal öffnen.' };
-  return { status: 'fail', text: 'Dieser Browser kann nicht direkt drucken.', detail: 'Bitte am Tablet im Lokal in Google Chrome öffnen.' };
+function newAudio(): AudioContext {
+  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  return new Ctx();
 }
 
 /** Lauter Dreifach-Piepser wie später bei einer neuen Bestellung. */
-function alarm() {
-  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new Ctx();
+function alarm(ctx: AudioContext = newAudio()) {
   for (let n = 0; n < 3; n++) {
     [0, 0.22].forEach((t) => {
       const at = ctx.currentTime + n * 0.8 + t;
@@ -112,30 +88,115 @@ async function ask(port: SerialPortLike, writer: WritableStreamDefaultWriter<Uin
 
 const errName = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 
+/** Ergebnisse der Punkte 1 bis 4, damit ein Neuladen (oder Chrome, das die Seite verwirft) sie nicht löscht. */
+const SAVE_KEY = 'tablet-check-v1';
+type Saved = { firstSeen: number; sound: Result; dark?: Result; awake: Result; printer: Result; printerInfo: string; printed: 'ja' | 'nein' | null };
+
+function loadSaved(): Saved | null {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? (JSON.parse(raw) as Saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Halb fertige Schritte stehen nach dem Neuladen wieder auf Anfang. */
+const settle = (r: Result | undefined): Result => (!r || r.status === 'busy' ? IDLE : r);
+const stampOf = (ms: number) => new Date(ms).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' });
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+
 export function TabletCheck() {
   const [device, setDevice] = useState<Device | null>(null);
   const [sound, setSound] = useState<Result>(IDLE);
+  // „Ton in 30 Sekunden“: hört man Bestellungen auch bei dunklem Bildschirm?
+  const [dark, setDark] = useState<Result>(IDLE);
+  const [darkAsk, setDarkAsk] = useState(false);
+  const darkTimer = useRef<number | undefined>(undefined);
+  const darkCtx = useRef<AudioContext | null>(null);
   const [awake, setAwake] = useState<Result>(IDLE);
   const [printer, setPrinter] = useState<Result>(IDLE);
   const [printed, setPrinted] = useState<'ja' | 'nein' | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
   // Erst im Browser setzen: Zeit und Teilen-Knopf gibt es beim Vorrendern nicht.
   const [stamp, setStamp] = useState('');
   const [canShare, setCanShare] = useState(false);
   const lockRef = useRef<WakeLockSentinel | null>(null);
   const printerInfo = useRef('');
+  const firstSeen = useRef(0);
+  const [loaded, setLoaded] = useState(false);
+  const wach = useWach();
 
   useEffect(() => {
-    const d = detect();
-    setDevice(d);
-    setStamp(new Date().toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' }));
+    setDevice(readDevice({
+      ua: navigator.userAgent,
+      touchPoints: navigator.maxTouchPoints,
+      serial: 'serial' in navigator,
+      secure: window.isSecureContext,
+      screen: `${screen.width}×${screen.height}`,
+    }));
+    const saved = loadSaved();
+    firstSeen.current = saved?.firstSeen ?? Date.now();
+    setStamp(stampOf(firstSeen.current));
+    if (saved) {
+      const restored = settle(saved.printer);
+      setSound(settle(saved.sound));
+      setDark(settle(saved.dark));
+      setAwake(settle(saved.awake));
+      setPrinter(restored);
+      printerInfo.current = restored.status === 'idle' ? '' : saved.printerInfo ?? '';
+      setPrinted(saved.printed ?? null);
+    }
+    setLoaded(true);
     setCanShare('share' in navigator);
     const uad = (navigator as Navigator & { userAgentData?: UAData }).userAgentData;
     uad?.getHighEntropyValues(['model', 'platformVersion'])
-      .then((v) => { if (v.model) setDevice((cur) => (cur ? { ...cur, model: v.model ?? '' } : cur)); })
+      .then((v) => setDevice((cur) => (cur ? withHints(cur, { ...v, platform: uad.platform }) : cur)))
       .catch(() => {});
-    return () => { lockRef.current?.release().catch(() => {}); };
+    return () => {
+      lockRef.current?.release().catch(() => {});
+      window.clearTimeout(darkTimer.current);
+      darkCtx.current?.close().catch(() => {});
+    };
   }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const data: Saved = { firstSeen: firstSeen.current, sound, dark, awake, printer, printerInfo: printerInfo.current, printed };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch {
+      /* privates Fenster o. ä.: dann eben ohne Gedächtnis */
+    }
+  }, [loaded, sound, dark, awake, printer, printed]);
+
+  function cancelDark() {
+    window.clearTimeout(darkTimer.current);
+    darkCtx.current?.close().catch(() => {});
+    darkCtx.current = null;
+  }
+
+  function resetAll() {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      /* egal */
+    }
+    firstSeen.current = Date.now();
+    setStamp(stampOf(firstSeen.current));
+    setSound(IDLE);
+    cancelDark();
+    setDark(IDLE);
+    setDarkAsk(false);
+    setAwake(IDLE);
+    setPrinter(IDLE);
+    setPrinted(null);
+    printerInfo.current = '';
+    setCopied('idle');
+    lockRef.current?.release().catch(() => {});
+    lockRef.current = null;
+    wach.reset();
+  }
 
   const deviceLine = device ? [device.os, device.browser, device.model && `Modell ${device.model}`, device.screen].filter(Boolean).join(' · ') : '';
   const verdict = device ? deviceVerdict(device) : IDLE;
@@ -149,7 +210,44 @@ export function TabletCheck() {
     }
   }
 
+  function playLater() {
+    cancelDark();
+    let ctx: AudioContext;
+    try {
+      // Jetzt beim Antippen anlegen: Ohne Tipp lässt Chrome später keinen Ton zu.
+      ctx = newAudio();
+      ctx.resume().catch(() => {});
+    } catch (e) {
+      setDark({ status: 'fail', text: 'Ton lässt sich nicht abspielen.', detail: errName(e) });
+      return;
+    }
+    darkCtx.current = ctx;
+    setDarkAsk(false);
+    setDark({ status: 'busy', text: 'Piept in 30 Sekunden. Jetzt den Bildschirm ausschalten und hinhören.' });
+    darkTimer.current = window.setTimeout(() => {
+      darkCtx.current = null;
+      try {
+        alarm(ctx);
+      } catch {
+        /* bleibt still: genau das fragen wir gleich */
+      }
+      setDarkAsk(true);
+      setDark({ status: 'busy', text: 'Hat es gepiept, während der Bildschirm aus war?' });
+    }, DARK_MS);
+  }
+
+  function answerDark(heard: boolean) {
+    setDarkAsk(false);
+    setDark(heard
+      ? { status: 'ok', text: 'Piept auch bei dunklem Bildschirm.' }
+      : { status: 'warn', text: 'Bei dunklem Bildschirm blieb es still.', detail: 'Dann muss der Bildschirm an und die Bestellseite vorne bleiben: „Aktiv lassen“ und App fixieren.' });
+  }
+
   async function keepAwake() {
+    if (!window.isSecureContext) {
+      setAwake({ status: 'fail', text: 'Geht nur über https.', detail: 'Bitte den https-Link öffnen.' });
+      return;
+    }
     if (!('wakeLock' in navigator)) {
       setAwake({ status: 'fail', text: 'Geht auf diesem Gerät nicht.', detail: 'Dann muss in den Tablet-Einstellungen „Bildschirm-Timeout“ auf das Maximum.' });
       return;
@@ -211,17 +309,21 @@ export function TabletCheck() {
     `Gerät: ${deviceLine}`,
     `Direkt drucken aus dem Browser: ${device?.serial ? 'möglich' : 'nicht möglich'} (${verdict.text})`,
     `Ton: ${sound.status === 'ok' ? 'laut genug' : sound.status === 'warn' ? 'zu leise' : sound.status === 'fail' ? 'geht nicht' : 'nicht getestet'}`,
+    `Ton bei dunklem Bildschirm: ${dark.status === 'ok' ? 'gehört' : dark.status === 'warn' ? 'still' : dark.status === 'fail' ? 'geht nicht' : 'nicht getestet'}`,
     `Bildschirm bleibt an: ${awake.status === 'ok' ? 'geht' : awake.status === 'fail' ? 'geht nicht' : 'nicht getestet'}`,
     `Drucker: ${printerInfo.current || (printer.status === 'idle' ? 'nicht getestet' : printer.text)}`,
     `Probebon herausgekommen: ${printed ?? 'noch nicht beantwortet'}`,
+    ...wachLines(wach.state, clock),
   ].join('\n');
+  const wv = wachVerdict(wach.state);
+  const wachStats = wach.state ? wachRows(wach.state) : [];
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(summary);
-      setCopied(true);
+      setCopied('ok');
     } catch {
-      setCopied(false);
+      setCopied('fail');
     }
   }
 
@@ -234,16 +336,17 @@ export function TabletCheck() {
 
       <h1 className="tc-title">Kann euer Tablet direkt drucken?</h1>
       <p className="tc-lead">
-        Diese Seite prüft in zwei Minuten, ob unser Bestellsystem auf eurem Tablet mit eurem Epson-Drucker läuft.
-        Es wird nichts installiert, gespeichert oder an uns gesendet. Am Ende schickst du uns das Ergebnis.
+        Diese Seite prüft in ein paar Minuten, ob unser Bestellsystem auf eurem Tablet mit eurem Epson-Drucker läuft.
+        Danach misst sie, ob sie den ganzen Termin über wach bleibt. Es wird nichts installiert und nichts an uns gesendet.
+        Die Ergebnisse bleiben auf diesem Tablet, bis du sie zurücksetzt. Am Ende schickst du uns das Ergebnis.
       </p>
 
       <section className="tc-before">
         <h2>Bevor du startest</h2>
         <ol>
           <li>Am besten außerhalb der Öffnungszeiten.</li>
-          <li>Die GloriaFood-App ganz schließen. Der Drucker kann immer nur mit einer App reden.</li>
-          <li>Diese Seite am Tablet in <b>Google Chrome</b> öffnen.</li>
+          <li>Für den Probedruck die GloriaFood-App ganz schließen. Der Drucker kann immer nur mit einer App reden.</li>
+          <li>Diese Seite am Tablet in der App <b>Google Chrome</b> öffnen.</li>
           <li>Lautstärke am Tablet hochdrehen.</li>
         </ol>
       </section>
@@ -258,7 +361,7 @@ export function TabletCheck() {
 
         <li className={`tc-card is-${sound.status}`}>
           <h3>Ton bei neuer Bestellung</h3>
-          <p className="tc-meta">So piept es später, bis jemand reagiert.</p>
+          <p className="tc-meta">So piept es später, bis jemand reagiert. „Ton in 30 Sekunden“ zeigt, ob man es auch bei dunklem Bildschirm hört.</p>
           <div className="tc-row">
             <button type="button" className="bd-btn bd-btn--red" onClick={playSound}>Ton abspielen</button>
             {sound.status === 'busy' && (
@@ -270,6 +373,17 @@ export function TabletCheck() {
           </div>
           {sound.text && <p className="tc-result">{sound.text}</p>}
           {sound.detail && <p className="tc-detail">{sound.detail}</p>}
+          <div className="tc-row">
+            <button type="button" className="bd-btn bd-btn--ghost" onClick={playLater} disabled={dark.status === 'busy' && !darkAsk}>Ton in 30 Sekunden</button>
+            {darkAsk && (
+              <>
+                <button type="button" className="bd-btn bd-btn--green" onClick={() => answerDark(true)}>Ja, gehört</button>
+                <button type="button" className="bd-btn bd-btn--ghost" onClick={() => answerDark(false)}>Nein</button>
+              </>
+            )}
+          </div>
+          {dark.text && <p className="tc-result">{dark.text}</p>}
+          {dark.detail && <p className="tc-detail">{dark.detail}</p>}
         </li>
 
         <li className={`tc-card is-${awake.status}`}>
@@ -300,13 +414,51 @@ export function TabletCheck() {
           {printed === 'ja' && <p className="tc-detail">Super. Bitte den Bon fotografieren, darauf sehen wir Umlaute, €-Zeichen und die Papierbreite.</p>}
           {printed === 'nein' && <p className="tc-detail">Danke, auch das hilft uns. Ist Papier drin und der Deckel zu? Dann gerne noch einmal versuchen.</p>}
         </li>
+
+        <li className={`tc-card is-${wv.status}`}>
+          <h3>Bleibt die Seite wach?</h3>
+          <p className="tc-meta">
+            Starten und die Seite bis zum Ende des Termins offen lassen. Das Tablet dabei ganz normal benutzen, auch mal den Bildschirm
+            ausschalten oder GloriaFood öffnen. Die Seite schreibt mit, ob sie wach bleibt, ob das Internet hält und ob das Tablet am Strom hängt.
+          </p>
+          <div className="tc-row">
+            {!wach.state && <button type="button" className="bd-btn bd-btn--red" onClick={wach.start}>Wach-Test starten</button>}
+            {wach.state?.running && <button type="button" className="bd-btn bd-btn--ghost" onClick={wach.stop}>Test beenden</button>}
+            {wach.state && !wach.state.running && <button type="button" className="bd-btn bd-btn--ghost" onClick={wach.start}>Neu starten</button>}
+            {wach.state?.running && !wach.state.soundOk && (
+              <button type="button" className="bd-btn bd-btn--red" onClick={wach.unlockSound}>Ton wieder freigeben</button>
+            )}
+          </div>
+          {wachStats.length > 0 && (
+            <dl className="tc-stats">
+              {wachStats.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {wv.text && <p className="tc-result">{wv.text}</p>}
+          {wv.detail && <p className="tc-detail">{wv.detail}</p>}
+          {wach.state && wach.state.log.length > 0 && (
+            <details className="tc-log">
+              <summary>Verlauf</summary>
+              <ol>
+                {wach.state.log.map((e, i) => (
+                  <li key={`${e.at}-${i}`}><time>{clock(e.at)}</time> {e.text}</li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </li>
       </ol>
 
       <section className="tc-summary">
         <h2>Ergebnis an Hango schicken</h2>
         <pre>{summary}</pre>
         <div className="tc-row">
-          <button type="button" className="bd-btn bd-btn--cream" onClick={copy}>{copied ? 'Kopiert ✓' : 'Ergebnis kopieren'}</button>
+          <button type="button" className="bd-btn bd-btn--cream" onClick={copy}>{copied === 'ok' ? 'Kopiert ✓' : copied === 'fail' ? 'Geht nicht, bitte Screenshot' : 'Ergebnis kopieren'}</button>
           {canShare && (
             <button type="button" className="bd-btn bd-btn--ghost" onClick={() => navigator.share({ title: 'Tablet-Check', text: summary }).catch(() => {})}>Teilen …</button>
           )}
@@ -316,7 +468,11 @@ export function TabletCheck() {
 
       <section className="tc-before tc-after">
         <h2>Danach</h2>
-        <p>GloriaFood wieder öffnen und dort kurz einen Testdruck machen, damit für die nächste Bestellung alles wie gewohnt läuft.</p>
+        <p>GloriaFood wieder öffnen, eine Pause dort wieder aufheben und kurz einen Testdruck machen, damit für die nächste Bestellung alles wie gewohnt läuft. Der Wach-Test läuft dabei weiter.</p>
+        <p>Zum Schluss Chrome wieder öffnen, den Wach-Test beenden und das Ergebnis noch einmal schicken.</p>
+        <div className="tc-row">
+          <button type="button" className="bd-btn bd-btn--ghost" onClick={resetAll}>Alles zurücksetzen</button>
+        </div>
       </section>
     </main>
   );

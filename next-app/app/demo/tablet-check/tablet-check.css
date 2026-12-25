@@ -42,6 +42,17 @@
   font: 13.5px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 .tc-after { margin-top: 20px; }
+.tc-after p + p { margin-top: 10px; }
+
+/* Wach-Test: Zahlen als Kacheln, Verlauf zum Aufklappen */
+.tc-stats { margin: 16px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; }
+.tc-stats div { padding: 10px 12px; border: 1px solid var(--bd-line); border-radius: 12px; }
+.tc-stats dt { color: var(--bd-ash); font-size: 13px; line-height: 1.35; }
+.tc-stats dd { margin: 3px 0 0; font-size: 16px; font-weight: 600; line-height: 1.35; }
+.tc-log { margin-top: 12px; color: var(--bd-ash); font-size: 14px; line-height: 1.5; }
+.tc-log summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.tc-log ol { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.tc-log time { margin-right: 8px; color: var(--bd-cream); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 520px) {
   .tc-card { padding: 20px 16px 20px 58px; }
