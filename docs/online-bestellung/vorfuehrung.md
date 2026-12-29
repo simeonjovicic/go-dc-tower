@@ -38,7 +38,7 @@ Selbst ausprobieren kann Lisa später über den Demo-Link in der WhatsApp-Gruppe
 
 Ein paar Tage vorher:
 
-- [ ] **Tablet-Check online stellen.** Ohne https-Link fällt der Tablet-Check aus: Chrome erlaubt Bluetooth-Druck und „Bildschirm bleibt an“ nur mit https. Die Adresse des Laptops im WLAN (http://192.168…) reicht am Tablet nicht, die Seite sagt dann „Die Seite läuft nicht über https“. Eine kurze Adresse wählen, die man eintippen kann.
+- [x] **Tablet-Check online stellen.** Läuft unter einer kurzen https-Adresse, die man am Tablet eintippen kann, und ist für Suchmaschinen gesperrt. Die Adresse steht absichtlich nicht im Repo. Sie zeigt einen festen Stand: Nach Änderungen neu hochladen. Ohne https-Link fällt der Tablet-Check aus: Chrome erlaubt Bluetooth-Druck und „Bildschirm bleibt an“ nur mit https. Die Adresse des Laptops im WLAN (http://192.168…) reicht am Tablet nicht, die Seite sagt dann „Die Seite läuft nicht über https“.
 - [ ] **Generalprobe am eigenen Android-Handy** (Chrome, ohne Drucker, etwa 20 Minuten):
   - Den echten Link in der Chrome-App öffnen, einmal im WLAN, einmal über mobile Daten.
   - Punkt 1 zeigt Android mit Version, Chrome mit Version und „Passt“. Punkt 2 piept, Punkt 3 sagt „Geht“.
@@ -308,7 +308,7 @@ Zum Mitschreiben. Was die Demo oder der Tablet-Check schon beantwortet hat, einf
 - [ ] Epson: Foto vom Typenschild. Hat er einen Netzwerkanschluss?
 - [ ] Kassensystem: Hersteller. Wie kommen die Bons heute in Küche und Bar?
 - [ ] WLAN: Sind Tablet und Metapace im selben Netz? Ist es ein Gäste-WLAN?
-- [ ] Wer hat den Zugang zur Domain godctower.com und zum Postfach info@godctower.com?
+- [ ] Wer hat den Zugang zur Domain godctower.com und zum Postfach info@godctower.com? Für ihre GloriaFood-Testbestellung hat Lisa eine andere Adresse benutzt: Welches Postfach lest ihr wirklich? Dort landen später die Antworten von Gästen.
 - [ ] Wer hat den GloriaFood-Zugang? Dort gleich den Schlüssel für „Fetch Menu“ erzeugen ([wie](README.md#was-wir-am-2412-herausgefunden-haben), Punkt 7). „Push Accepted Orders“ erst, wenn der AVV unterschrieben ist.
 
 **Gäste**
